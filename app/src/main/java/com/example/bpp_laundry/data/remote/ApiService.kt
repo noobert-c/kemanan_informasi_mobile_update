@@ -5,6 +5,9 @@ import com.example.bpp_laundry.data.model.CheckPointRequest
 import com.example.bpp_laundry.data.model.CheckPointResponse
 import com.example.bpp_laundry.data.model.ColorResponse
 import com.example.bpp_laundry.data.model.CreateCustomerRequest
+import com.example.bpp_laundry.data.model.CreateOrderCheckpointRequest
+import com.example.bpp_laundry.data.model.CreateOrderItemRequest
+import com.example.bpp_laundry.data.model.CreateOrderRequest
 import com.example.bpp_laundry.data.model.CreateOtpRequest
 import com.example.bpp_laundry.data.model.CreateOtpResponse
 import com.example.bpp_laundry.data.model.CreatePackageCheckpointRequest
@@ -13,6 +16,10 @@ import com.example.bpp_laundry.data.model.CustomerBaseResponse
 import com.example.bpp_laundry.data.model.CustomerResponse
 import com.example.bpp_laundry.data.model.LoginRequest
 import com.example.bpp_laundry.data.model.LoginResponse
+import com.example.bpp_laundry.data.model.OrderBaseResponse
+import com.example.bpp_laundry.data.model.OrderCheckpointResponse
+import com.example.bpp_laundry.data.model.OrderItemResponse
+import com.example.bpp_laundry.data.model.OrderResponse
 import com.example.bpp_laundry.data.model.PackageBaseResponse
 import com.example.bpp_laundry.data.model.PackageCheckpointItem
 import com.example.bpp_laundry.data.model.PackageResponse
@@ -173,4 +180,57 @@ interface ApiService {
     suspend fun createCustomer(
         @Body request: CreateCustomerRequest
     ): Response<CustomerBaseResponse<CustomerResponse>>
+
+    // Orders API
+    @GET("bpplaundry/database/orders/orders.php")
+    suspend fun getOrders(
+        @Query("id") id: Int? = null,
+        @Query("customer_id") customerId: Int? = null,
+        @Query("created_by") createdBy: Int? = null
+    ): Response<OrderBaseResponse<List<OrderResponse>>>
+
+    @GET("bpplaundry/database/orders/orders.php")
+    suspend fun getOrderById(
+        @Query("id") id: Int
+    ): Response<OrderBaseResponse<OrderResponse>>
+
+    @Headers("Content-Type: application/json")
+    @POST("bpplaundry/database/orders/orders.php")
+    suspend fun createOrder(
+        @Body request: CreateOrderRequest
+    ): Response<OrderBaseResponse<OrderResponse>>
+
+    @Headers("Content-Type: application/json")
+    @PUT("bpplaundry/database/orders/orders.php")
+    suspend fun updateOrder(
+        @Body request: com.example.bpp_laundry.data.model.UpdateOrderRequest
+    ): Response<OrderBaseResponse<OrderResponse>>
+
+    // Order Items API
+    @GET("bpplaundry/database/orders/order_items.php")
+    suspend fun getOrderItems(
+        @Query("order_id") orderId: Int? = null
+    ): Response<OrderBaseResponse<List<OrderItemResponse>>>
+
+    @Headers("Content-Type: application/json")
+    @POST("bpplaundry/database/orders/order_items.php")
+    suspend fun createOrderItem(
+        @Body request: CreateOrderItemRequest
+    ): Response<OrderBaseResponse<OrderItemResponse>>
+
+    // Order Checkpoints API
+    @GET("bpplaundry/database/orders/order_checkpoints.php")
+    suspend fun getOrderCheckpoints(
+        @Query("order_id") orderId: Int? = null
+    ): Response<OrderBaseResponse<List<OrderCheckpointResponse>>>
+
+    @Headers("Content-Type: application/json")
+    @POST("bpplaundry/database/orders/order_checkpoints.php")
+    suspend fun createOrderCheckpoint(
+        @Body request: CreateOrderCheckpointRequest
+    ): Response<OrderBaseResponse<OrderCheckpointResponse>>
+
+    // Deliveries API
+    @GET("bpplaundry/database/deliveries/deliveries.php")
+    suspend fun getDeliveries(): Response<com.example.bpp_laundry.data.model.DeliveryBaseResponse<List<com.example.bpp_laundry.data.model.DeliveryResponse>>>
 }

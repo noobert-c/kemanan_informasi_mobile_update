@@ -23,7 +23,8 @@ import java.util.Locale
 @Composable
 fun PackageListItem(
     name: String,
-    pricePerKg: Int,
+    pricePerKg: Int? = null,
+    pricePerClothes: Int? = null,
     estimatedDays: Int,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
@@ -32,9 +33,17 @@ fun PackageListItem(
     val textSub = Color(0xFF64748B)
     val danger = Color(0xFFDC2626)
 
-    val formattedPrice = NumberFormat
-        .getNumberInstance(Locale("id", "ID"))
-        .format(pricePerKg)
+    val formattedPrice = when {
+        pricePerKg != null && pricePerKg > 0 -> {
+            val num = NumberFormat.getNumberInstance(Locale("id", "ID")).format(pricePerKg)
+            "Rp $num/kg"
+        }
+        pricePerClothes != null && pricePerClothes > 0 -> {
+            val num = NumberFormat.getNumberInstance(Locale("id", "ID")).format(pricePerClothes)
+            "Rp $num/pcs"
+        }
+        else -> "-"
+    }
 
     Card(
         modifier = modifier
@@ -71,7 +80,7 @@ fun PackageListItem(
                 )
 
                 Text(
-                    text = "Rp $formattedPrice/kg",
+                    text = formattedPrice,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = AppColors.PrimaryApp
@@ -144,3 +153,22 @@ fun PackageListItem(
         }
     }
 }
+
+@Composable
+fun PackageListItem(
+    name: String,
+    pricePerKg: Int,
+    estimatedDays: Int,
+    modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null
+) = PackageListItem(
+    name = name,
+    pricePerKg = pricePerKg,
+    pricePerClothes = null,
+    estimatedDays = estimatedDays,
+    modifier = modifier,
+    onEdit = onEdit,
+    onDelete = onDelete
+)
+

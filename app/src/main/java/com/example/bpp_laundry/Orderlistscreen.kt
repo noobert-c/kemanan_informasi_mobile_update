@@ -31,10 +31,12 @@ import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.bpp_laundry.dashboard.*
+import com.example.bpp_laundry.data.repository.OrderRepository
 import com.example.bpp_laundry.ui.components.AppBottomNavigation
 import com.example.bpp_laundry.ui.components.AppButton
 import com.example.bpp_laundry.ui.components.AppOrderFilterChips
@@ -65,6 +68,8 @@ import com.example.bpp_laundry.ui.components.AppStatusBadge
 import com.example.bpp_laundry.ui.components.AppTextField
 import com.example.bpp_laundry.ui.layout.AppMainLayout
 import com.example.bpp_laundry.ui.theme.AppColors
+import java.text.NumberFormat
+import java.util.Locale
 
 /* -------------------------------------------------------------------------- */
 /*  Design tokens                                                             */
@@ -93,17 +98,20 @@ private val ContentMaxWidth = 720.dp   // batas lebar di tablet
 
 data class OrderItem(
     val id: String,
+    val orderDbId: Int = 0,
     val customer: String,
     val detail: String,
     val status: OrderStatus,
+    val checkpointId: Int?,
     val price: String,
 )
 
-enum class OrderFilter(val label: String) {
-    Semua("Semua"),
-    Diproses("Diproses"),
-    SiapDiambil("Siap Diambil"),
-    Pengantaran("Pengantaran"),
+enum class OrderFilter(val label: String, val checkpointId: Int?) {
+    Semua("Semua", null),
+    Diterima("Diterima", 2),
+    Diproses("Diproses", 3),
+    Diambil("Diambil", 4),
+    Diantar("Diantar", 6),
 }
 
 /**
@@ -114,13 +122,7 @@ data class OrderListUiState(
     val query: String = "",
     val selectedFilter: OrderFilter = OrderFilter.Semua,
     val userInitials: String = "MA",
-    val orders: List<OrderItem> = sampleOrders,
-)
-
-private val sampleOrders = listOf(
-    OrderItem("LF-0251", "Rina Kartika", "2,0 kg  •  Cuci Kering", OrderStatus.Diterima, "Rp 12.000"),
-    OrderItem("LF-0250", "Andi Pratama", "4,0 kg  •  Cuci + Setrika", OrderStatus.Dicuci, "Rp 32.000"),
-    OrderItem("LF-0249", "Dewi Lestari", "6,5 kg  •  Cuci + Setrika", OrderStatus.Disetrika, "Rp 52.000"),
+    val orders: List<OrderItem> = emptyList(),
 )
 
 /* -------------------------------------------------------------------------- */
@@ -130,6 +132,7 @@ private val sampleOrders = listOf(
 @Composable
 fun OrderListScreen(
     state: OrderListUiState = OrderListUiState(),
+    currentUserId: Int? = null,
     onQueryChange: (String) -> Unit = {},
     onFilterSelected: (OrderFilter) -> Unit = {},
     onSortClick: () -> Unit = {},
@@ -140,6 +143,126 @@ fun OrderListScreen(
     onTabSelected: (DashboardTab) -> Unit = {},
     onAddOrderClick: () -> Unit = {},
 ) {
+    val repository = remember { OrderRepository() }
+    var ordersList by remember { mutableStateOf<List<OrderItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var searchQuery by remember { mutableStateOf(state.query) }
+    var currentFilter by remember { mutableStateOf(state.selectedFilter) }
+
+    LaunchedEffect(currentUserId) {
+        isLoading = true
+        try {
+            val ordersRes = repository.getOrders(createdBy = currentUserId)
+            val itemsRes = repository.getOrderItems()
+            val checkpointsRes = repository.getOrderCheckpoints()
+
+            val ordersData = ordersRes.getOrNull() ?: emptyList()
+            val itemsData = itemsRes.getOrNull() ?: emptyList()
+            val checkpointsData = checkpointsRes.getOrNull() ?: emptyList()
+
+            // Group items dan checkpoints berdasarkan order_id
+            val itemsByOrderId = itemsData.groupBy { it.orderId }
+            val checkpointsByOrderId = checkpointsData.groupBy { it.orderId }
+
+            val rupiahFormatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID"))
+
+            ordersList = ordersData.map { order ->
+                val orderId = order.id
+                val itemsForOrder = itemsByOrderId[orderId] ?: emptyList()
+                val checkpointsForOrder = checkpointsByOrderId[orderId] ?: emptyList()
+
+                // 1. Hitung total harga dari items
+                val totalPrice = itemsForOrder.sumOf { item ->
+                    val w = item.weightKg ?: 0.0
+                    val pkgPrice = item.pricePerKg ?: 0.0
+                    val c = item.clothesAmount ?: 0
+                    val clothesPrice = item.pricePerClothes ?: 0.0
+                    (w * pkgPrice) + (c * clothesPrice)
+                }
+                val priceText = "Rp ${rupiahFormatter.format(totalPrice.toLong())}"
+
+                // 2. Format rincian layanan (berat, helai, nama paket)
+                val firstItem = itemsForOrder.firstOrNull()
+                val detailParts = mutableListOf<String>()
+                if (firstItem != null) {
+                    val weight = firstItem.weightKg
+                    if (weight != null && weight > 0) {
+                        val formattedWeight = if (weight % 1.0 == 0.0) {
+                            String.format(Locale.getDefault(), "%.0f", weight)
+                        } else {
+                            String.format(Locale.getDefault(), "%.1f", weight)
+                        }
+                        detailParts.add("$formattedWeight kg")
+                    }
+                    val clothes = firstItem.clothesAmount
+                    if (clothes != null && clothes > 0) {
+                        detailParts.add("$clothes helai")
+                    }
+                    if (!firstItem.packageName.isNullOrBlank()) {
+                        detailParts.add(firstItem.packageName)
+                    }
+                }
+                val detailText = if (detailParts.isNotEmpty()) {
+                    detailParts.joinToString("  •  ")
+                } else {
+                    "Layanan Laundry"
+                }
+
+                // 3. Status dari checkpoint terakhir berdasarkan checkpoint_id
+                val latestCheckpoint = checkpointsForOrder.firstOrNull()
+                val cpId = latestCheckpoint?.checkpointId ?: 2
+                val status = when (cpId) {
+                    2 -> OrderStatus.Diterima
+                    3 -> OrderStatus.Diproses
+                    4 -> OrderStatus.Diambil
+                    5 -> OrderStatus.Selesai
+                    6 -> OrderStatus.Diantar
+                    else -> OrderStatus.Diterima
+                }
+
+                val displayCode = if (!order.orderCode.isNullOrBlank()) {
+                    order.orderCode
+                } else {
+                    "ORD-${order.id}"
+                }
+
+                OrderItem(
+                    id = displayCode,
+                    orderDbId = order.id,
+                    customer = order.customerName ?: "Pelanggan",
+                    detail = detailText,
+                    status = status,
+                    checkpointId = cpId,
+                    price = priceText,
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("OrderListScreen", "Failed to load orders: ${e.message}", e)
+            ordersList = emptyList()
+        } finally {
+            isLoading = false
+        }
+    }
+
+    val displayedOrders = remember(ordersList, searchQuery, currentFilter) {
+        ordersList.filter { order ->
+            // Filter menggunakan checkpoint_id
+            val matchesFilter = when (currentFilter.checkpointId) {
+                null -> true
+                else -> order.checkpointId == currentFilter.checkpointId
+            }
+            val matchesQuery = if (searchQuery.isBlank()) {
+                true
+            } else {
+                val q = searchQuery.trim().lowercase(Locale.ROOT)
+                order.id.lowercase(Locale.ROOT).contains(q) ||
+                        order.customer.lowercase(Locale.ROOT).contains(q) ||
+                        order.detail.lowercase(Locale.ROOT).contains(q)
+            }
+            matchesFilter && matchesQuery
+        }
+    }
+
     AppMainLayout(
         // Padding horizontal 20dp sesuai desain; semua item di content tidak perlu padding sendiri.
         horizontalPadding = 20.dp,
@@ -162,8 +285,11 @@ fun OrderListScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppTextField(
-                    value = state.query,
-                    onValueChange = onQueryChange,
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                        onQueryChange(it)
+                    },
                     placeholder = "Cari pesanan...",
                     prefixIcon = Icons.Outlined.Search,
                     modifier = Modifier.fillMaxWidth(),
@@ -172,11 +298,17 @@ fun OrderListScreen(
 
                 AppOrderFilterChips(
                     options = OrderFilter.entries.map { it.label },
-                    selected = state.selectedFilter.label,
+                    selected = currentFilter.label,
                     onSelected = { selectedLabel ->
                         OrderFilter.entries
-                            .firstOrNull { it.label == selectedLabel }
-                            ?.let(onFilterSelected)
+                            .firstOrNull {
+                                it.label.equals(selectedLabel, ignoreCase = true) ||
+                                (it.checkpointId == 4 && (selectedLabel.equals("Siap Diambil", ignoreCase = true) || selectedLabel.equals("Diambil", ignoreCase = true)))
+                            }
+                            ?.let {
+                                currentFilter = it
+                                onFilterSelected(it)
+                            }
                     },
                     contentPadding = PaddingValues(0.dp),
                 )
@@ -198,7 +330,19 @@ fun OrderListScreen(
                     },
                 )
 
-                if (state.orders.isEmpty()) {
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = OrdersColors.Primary,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
+                } else if (displayedOrders.isEmpty()) {
                     Text(
                         text = "Tidak ada pesanan yang cocok.",
                         modifier = Modifier
@@ -214,11 +358,11 @@ fun OrderListScreen(
                     )
                 } else {
                     // Tidak boleh LazyColumn: content sudah verticalScroll.
-                    state.orders.forEach { order ->
+                    displayedOrders.forEach { order ->
                         key(order.id) {
                             OrderCard(
                                 order = order,
-                                onDetailClick = { onOrderDetailClick(order.id) },
+                                onDetailClick = { onOrderDetailClick(order.orderDbId.toString()) },
                             )
                         }
                     }
@@ -273,9 +417,10 @@ private fun Header(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Notifikasi",
+                        contentDescription = "Pengaturan",
                         tint = AppColors.TextMain,
-                    ) }
+                    )
+                }
 
 
         }
@@ -474,6 +619,7 @@ private fun OrderCard(
             .clip(CardShape)
             .background(OrdersColors.Surface)
             .border(1.dp, OrdersColors.Border, CardShape)
+            .clickable(role = Role.Button, onClick = onDetailClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

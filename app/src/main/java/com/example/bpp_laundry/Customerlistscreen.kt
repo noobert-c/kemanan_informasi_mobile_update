@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -44,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +83,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.bpp_laundry.dashboard.DashboardTab
 import com.example.bpp_laundry.data.repository.CustomerRepository
+import com.example.bpp_laundry.data.repository.OrderRepository
 import com.example.bpp_laundry.ui.components.AppBottomNavigation
 import com.example.bpp_laundry.ui.components.AppButton
 import com.example.bpp_laundry.ui.components.CustomerCard
@@ -116,20 +119,12 @@ enum class CustomerSort(val label: String) {
     Newest("Terbaru"),
 }
 
-private val sampleCustomers = listOf(
-    Customer("c1", "Andi Pratama", "0812-3456-7801", 12),
-    Customer("c2", "Budi Santoso", "0813-2200-4512", 8),
-    Customer("c3", "Dewi Lestari", "0857-9011-3320", 15),
-    Customer("c4", "Rina Kartika", "0821-4455-6678", 6),
-    Customer("c5", "Siti Rahmawati", "0878-1234-9087", 3),
-)
-
 data class CustomerListUiState(
     val query: String = "",
     val sort: CustomerSort = CustomerSort.NameAsc,
     val userInitials: String = "MA",
-    val customers: List<Customer> = sampleCustomers,
-    val customerCount: Int = customers.size,
+    val customers: List<Customer> = emptyList(),
+    val customerCount: Int = 0,
 )
 
 @Composable
@@ -139,6 +134,7 @@ fun CustomerListScreen(
     onQueryChange: (String) -> Unit = {},
     onSortSelected: (CustomerSort) -> Unit = {},
     onCustomerClick: (customerId: String) -> Unit = {},
+    onCustomerDetailClick: (customerId: String, customerName: String) -> Unit = { _, _ -> },
     onNotificationClick: () -> Unit = {},
     onAvatarClick: () -> Unit = {},
     onTabSelected: (DashboardTab) -> Unit = {},
@@ -147,10 +143,56 @@ fun CustomerListScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { CustomerRepository() }
+    val orderRepository = remember { OrderRepository() }
 
     var searchQuery by remember { mutableStateOf(state.query) }
     var currentSort by remember { mutableStateOf(state.sort) }
-    var customersList by remember { mutableStateOf(state.customers) }
+    var customersList by remember { mutableStateOf<List<Customer>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    // Memuat data customer dan hitung pesanan yang belum selesai dari database
+    LaunchedEffect(currentUserId) {
+        isLoading = true
+        try {
+            val result = repository.getCustomers(userId = currentUserId)
+            val ordersRes = orderRepository.getOrders()
+            val checkpointsRes = orderRepository.getOrderCheckpoints()
+
+            val allOrders = ordersRes.getOrNull() ?: emptyList()
+            val allCheckpoints = checkpointsRes.getOrNull() ?: emptyList()
+            val checkpointsByOrderId = allCheckpoints.groupBy { it.orderId }
+
+            // Filter pesanan yang BELUM selesai (checkpoint terakhir bukan 5 / Selesai)
+            val unfinishedOrders = allOrders.filter { order ->
+                val cps = checkpointsByOrderId[order.id] ?: emptyList()
+                val latestCpId = cps.firstOrNull()?.checkpointId ?: 2
+                latestCpId != 5
+            }
+            val unfinishedOrdersByCustomerId = unfinishedOrders.groupBy { it.customerId }
+
+            result.onSuccess { data ->
+                customersList = data.map { c ->
+                    val activeCount = unfinishedOrdersByCustomerId[c.id]?.size ?: 0
+                    Customer(
+                        id = c.id.toString(),
+                        name = c.name,
+                        phone = c.phone ?: "-",
+                        orderCount = activeCount
+                    )
+                }
+            }.onFailure { error ->
+                Toast.makeText(
+                    context,
+                    error.message ?: "Gagal memuat customer dari database",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("CustomerListScreen", "Error loading customer and orders: ${e.message}", e)
+        } finally {
+            isLoading = false
+        }
+    }
 
     var showContactDialog by remember { mutableStateOf(false) }
     var isSavingCustomer by remember { mutableStateOf(false) }
@@ -288,7 +330,16 @@ fun CustomerListScreen(
                     }
                 }
 
-                if (displayedCustomers.isEmpty()) {
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = CustomerColors.Primary)
+                    }
+                } else if (displayedCustomers.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -296,7 +347,7 @@ fun CustomerListScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Tidak ada pelanggan yang cocok.",
+                            text = if (searchQuery.isNotBlank()) "Tidak ada pelanggan yang cocok." else "Belum ada data pelanggan di database.",
                             style = TextStyle(
                                 fontSize = 14.sp,
                                 color = CustomerColors.Muted,
@@ -311,6 +362,7 @@ fun CustomerListScreen(
                             orderCount = customer.orderCount,
                             onClick = {
                                 onCustomerClick(customer.id)
+                                onCustomerDetailClick(customer.id, customer.name)
                             },
                         )
                     }
@@ -361,9 +413,10 @@ private fun Header(
         ) {
             Icon(
                 imageVector = Icons.Outlined.Settings,
-                contentDescription = "Notifikasi",
+                contentDescription = "Pengaturan",
                 tint = AppColors.TextMain,
-            ) }
+            )
+        }
     }
 }
 

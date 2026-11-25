@@ -13,15 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import com.example.bpp_laundry.ui.layout.AppMainLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -115,15 +112,11 @@ private val menuItems = listOf(
     ),
     MenuItemData(
         MenuAction.PackagesAndPrices, "Paket dan Harga", "Kelola paket pesanan anda",
-        Icons.Outlined.Inventory2, titleColor = SettingsColors.Teal,
+        Icons.Outlined.Inventory2,
     ),
     MenuItemData(
         MenuAction.About, "Tentang Aplikasi", "Informasi aplikasi dan versi terbaru",
         Icons.Outlined.Info,
-    ),
-    MenuItemData(
-        MenuAction.Checkpoint, "Check Point", "Kelola titik progress laundry",
-        Icons.Outlined.Place,
     ),
     MenuItemData(
         MenuAction.Logout, "Keluar", "Keluar dari akun pada perangkat ini",
@@ -151,25 +144,13 @@ fun SettingsScreen(
 ) {
     var showLogoutDialog by rememberSaveable { mutableStateOf(initialShowLogoutDialog) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SettingsColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = ContentMaxWidth)
-                .fillMaxSize(),
-        ) {
-            // ----- Judul halaman (tinggi 56) -----
+    AppMainLayout(
+        horizontalPadding = 20.dp,
+        verticalPadding = 16.dp,
+        contentGap = 24.dp,
+        topBar = {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -184,45 +165,37 @@ fun SettingsScreen(
                     ),
                 )
             }
+        },
+        content = {
+            ProfileCard(state)
 
-            // ----- Konten (scroll) -----
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp), // content_gap
-            ) {
-                ProfileCard(state)
-
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "PENGATURAN USAHA",
-                        style = TextStyle(
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            letterSpacing = 0.6.sp,
-                            color = SettingsColors.Muted,
-                        ),
-                    )
-                    MenuList(
-                        items = menuItems,
-                        onItemClick = { action ->
-                            when (action) {
-                                MenuAction.WhatsApp -> onWhatsAppClick()
-                                MenuAction.PackagesAndPrices -> onPackagesAndPricesClick()
-                                MenuAction.About -> onAboutClick()
-                                MenuAction.Checkpoint -> onCheckpointClick()
-                                MenuAction.Logout -> showLogoutDialog = true
-                            }
-                        },
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "PENGATURAN USAHA",
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.6.sp,
+                        color = SettingsColors.Muted,
+                    ),
+                )
+                MenuList(
+                    items = menuItems,
+                    onItemClick = { action ->
+                        when (action) {
+                            MenuAction.WhatsApp -> onWhatsAppClick()
+                            MenuAction.PackagesAndPrices -> onPackagesAndPricesClick()
+                            MenuAction.About -> onAboutClick()
+                            MenuAction.Checkpoint -> onCheckpointClick()
+                            MenuAction.Logout -> showLogoutDialog = true
+                        }
+                    },
+                )
             }
-        }
-    }
+        },
+        bottomBarHeight = 0.dp,
+    )
 
     if (showLogoutDialog) {
         LogoutConfirmationDialog(

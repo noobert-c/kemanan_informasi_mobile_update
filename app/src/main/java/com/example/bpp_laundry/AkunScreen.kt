@@ -43,7 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.example.bpp_laundry.ui.screens.WhatsAppSettingsScreen
+import com.example.bpp_laundry.WhatsAppSettingsScreen
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 

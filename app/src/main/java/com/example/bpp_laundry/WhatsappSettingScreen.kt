@@ -1,5 +1,5 @@
 
-package com.example.bpp_laundry.ui.screens
+package com.example.bpp_laundry
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

@@ -1,86 +1,79 @@
 package com.example.bpp_laundry
 
-import com.example.bpp_laundry.dashboard.DashboardTab
-import com.example.bpp_laundry.ui.components.AppBottomNavigation
-import com.example.bpp_laundry.ui.layout.AppMainLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.bpp_laundry.data.model.OrderItemResponse
+import com.example.bpp_laundry.data.model.OrderResponse
+import com.example.bpp_laundry.data.repository.OrderRepository
+import com.example.bpp_laundry.dashboard.DashboardTab
+import com.example.bpp_laundry.ui.components.AppBottomNavigation
+import com.example.bpp_laundry.ui.layout.AppMainLayout
 import com.example.bpp_laundry.ui.theme.AppColors
-
-
-enum class MainTab(
-    val label: String,
-    val icon: ImageVector,
-) {
-    Beranda("Beranda", Icons.Outlined.Dashboard),
-    Pesanan("Pesanan", Icons.Outlined.ListAlt),
-    Pelanggan("Pelanggan", Icons.Outlined.People),
-    Pengaturan("Pengaturan", Icons.Outlined.Settings),
-}
-
-/* -------------------------------------------------------------------------- */
-/*  CATATAN PENTING                                                           */
-/*  Metadata Figma halaman ini PARSIAL (nilai statistik, nominal, warna, dan  */
-/*  tipografi bernilai null). Nilai tersebut di sini adalah ASUMSI yang       */
-/*  mengikuti palet & gaya halaman Dashboard / Daftar Pesanan.                */
-/*  Teks yang diasumsikan ditandai komentar "ASUMSI".                         */
-/* -------------------------------------------------------------------------- */
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 private object ReportColors {
     val Primary = Color(0xFF0F766E)
     val OnPrimary = Color.White
     val PrimaryTint = Color(0xFFCCFBF1)
-    val Background = Color(0xFFF8FAFC)   // ASUMSI: background frame null
+    val Background = Color(0xFFF8FAFC)
     val Surface = Color.White
     val Border = Color(0xFFE2E8F0)
     val Muted = Color(0xFF64748B)
@@ -89,167 +82,283 @@ private object ReportColors {
     val Green = Color(0xFF15803D)
 }
 
-/**
- * Font Inter. Tambahkan file font ke res/font lalu ganti, contoh:
- * FontFamily(Font(R.font.inter_regular), Font(R.font.inter_medium, FontWeight.Medium), ...)
- */
 private val Inter: FontFamily = FontFamily.Default
-
 private val CardShape = RoundedCornerShape(16.dp)
-private val FieldShape = RoundedCornerShape(12.dp)
-private val ContentMaxWidth = 720.dp   // batas lebar di tablet
-private val BottomBarHeight = 76.dp
-private val FabSize = 56.dp
-private val FabOverlap = 28.dp         // FAB menumpuk setengah tingginya di atas bar
-private val ChartHeight = 164.dp       // tinggi kolom batang di desain
+private val ContentMaxWidth = 720.dp
+private val ChartHeight = 160.dp
 
-/* -------------------------------------------------------------------------- */
-/*  Model UI                                                                  */
-/* -------------------------------------------------------------------------- */
-
-enum class ReportPeriod(val label: String) {
-    Harian("Harian"),
-    Mingguan("Mingguan"),
-    Bulanan("Bulanan"),
-}
-
-/** [value] dalam ribu rupiah (sesuai subjudul grafik). */
-data class DayRevenue(val label: String, val value: Int)
-
-data class ReportTransaction(
-    val orderId: String,
-    val customer: String,
-    val amount: String,
+data class DayReportStat(
+    val dayLabel: String,     // Sen, Sel, Rab, Kam, Jum, Sab, Min
+    val dateKey: String,      // yyyy-MM-dd
+    val dayNumber: String,    // e.g. "25"
+    val orderCount: Int,
+    val revenue: Long,
 )
-
-data class ReportUiState(
-    val selectedPeriod: ReportPeriod = ReportPeriod.Mingguan, // ASUMSI: pilihan awal null
-    val periodLabel: String = "28 Okt – 3 Nov 2026",           // ASUMSI: nilai null
-    val totalRevenue: String = "Rp 3.240.000",
-    val orderCount: String = "86",
-    val chartTitle: String = "Pendapatan per Hari",
-    val chartSubtitle: String = "dalam ribu rupiah",
-    val bars: List<DayRevenue> = sampleBars,
-    val transactionsTitle: String = "Transaksi Terbaru",       // ASUMSI: teks section header null
-    val transactions: List<ReportTransaction> = sampleTransactions,
-    val userInitials: String = "MA",
-)
-
-// ASUMSI: nilai grafik null; contoh ini berjumlah 3.240 (= total pendapatan).
-private val sampleBars = listOf(
-    DayRevenue("Rab", 420),
-    DayRevenue("Kam", 380),
-    DayRevenue("Jum", 510),
-    DayRevenue("Sab", 640),
-    DayRevenue("Min", 290),
-    DayRevenue("Sen", 460),
-    DayRevenue("Sel", 540),
-)
-
-// ASUMSI: hanya ID pesanan yang diketahui; nama dan nominal adalah contoh
-// (LF-0248 dan LF-0247 diambil dari data Daftar Pesanan).
-private val sampleTransactions = listOf(
-    ReportTransaction("LF-0248", "Budi Santoso", "Rp 36.000"),
-    ReportTransaction("LF-0247", "Siti Rahmawati", "Rp 28.000"),
-    ReportTransaction("LF-0245", "Hendra Wijaya", "Rp 45.000"),
-)
-
-/* -------------------------------------------------------------------------- */
-/*  Screen                                                                    */
-/* -------------------------------------------------------------------------- */
-
 
 @Composable
 fun ReportScreen(
-    state: ReportUiState = ReportUiState(),
-    onPeriodSelected: (ReportPeriod) -> Unit = {},
-    onDownloadClick: () -> Unit = {},
-    onTransactionClick: (orderId: String) -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onAvatarClick: () -> Unit = {},
     onTabSelected: (DashboardTab) -> Unit = {},
     onAddOrderClick: () -> Unit = {},
+    onTransactionClick: (orderId: String) -> Unit = {},
+    onDownloadClick: () -> Unit = {},
 ) {
+    val orderRepository = remember { OrderRepository() }
+    var allOrders by remember { mutableStateOf<List<OrderResponse>>(emptyList()) }
+    var allOrderItems by remember { mutableStateOf<List<OrderItemResponse>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    // weekOffset: 0 = minggu berjalan, -1 = 1 minggu lalu, -2 = 2 minggu lalu, dst.
+    var weekOffset by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        isLoading = true
+        try {
+            val ordersRes = orderRepository.getOrders()
+            val itemsRes = orderRepository.getOrderItems()
+            allOrders = ordersRes.getOrNull() ?: emptyList()
+            allOrderItems = itemsRes.getOrNull() ?: emptyList()
+        } catch (_: Exception) {
+            // fallback gracefully
+        } finally {
+            isLoading = false
+        }
+    }
+
+    // Hitung tanggal awal (Senin) dan akhir (Minggu) berdasarkan weekOffset
+    val (startCal, endCal, dayStats, totalWeekRevenue, totalWeekOrders) = remember(
+        weekOffset,
+        allOrders,
+        allOrderItems
+    ) {
+        val cal = Calendar.getInstance(Locale("id", "ID"))
+        cal.firstDayOfWeek = Calendar.MONDAY
+        // Tambahkan offset minggu
+        cal.add(Calendar.WEEK_OF_YEAR, weekOffset)
+
+        // Set ke hari Senin jam 00:00:00.000
+        cal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        val sCal = cal.clone() as Calendar
+
+        // Set ke hari Minggu jam 23:59:59.999
+        val eCal = cal.clone() as Calendar
+        eCal.add(Calendar.DAY_OF_WEEK, 6)
+        eCal.set(Calendar.HOUR_OF_DAY, 23)
+        eCal.set(Calendar.MINUTE, 59)
+        eCal.set(Calendar.SECOND, 59)
+        eCal.set(Calendar.MILLISECOND, 999)
+
+        // Map total harga orderId -> Long
+        val orderTotalMap = mutableMapOf<Int, Long>()
+        for (item in allOrderItems) {
+            val oId = item.orderId ?: continue
+            val weight = item.weightKg ?: 0.0
+            val pKg = item.pricePerKg ?: 0.0
+            val clothes = item.clothesAmount ?: 0
+            val pClothes = item.pricePerClothes ?: 0.0
+            val itemSum = (weight * pKg).toLong() + (clothes * pClothes).toLong()
+            orderTotalMap[oId] = (orderTotalMap[oId] ?: 0L) + itemSum
+        }
+
+        // Map order masuk per tanggal receivedAt (yyyy-MM-dd)
+        val orderReceivedDateMap = mutableMapOf<String, MutableList<OrderResponse>>()
+        // Map order lunas per tanggal pembayaran (completedAt jika ada, atau receivedAt jika paid)
+        val paidOrderDateMap = mutableMapOf<String, MutableList<OrderResponse>>()
+
+        for (ord in allOrders) {
+            // Tanggal masuk (receivedAt) untuk jumlah pesanan
+            val recDate = ord.receivedAt ?: ""
+            val recDateStr = if (recDate.length >= 10) recDate.substring(0, 10) else ""
+            if (recDateStr.isNotEmpty()) {
+                orderReceivedDateMap.getOrPut(recDateStr) { mutableListOf() }.add(ord)
+            }
+
+            // Pendapatan hanya untuk pesanan yang lunas (paymentStatus == "paid")
+            val isPaid = ord.paymentStatus?.equals("paid", ignoreCase = true) == true
+            if (isPaid) {
+                // Gunakan tanggal pembayaran: jika completedAt terisi (waktu lunas/selesai), pakai completedAt.
+                // Jika completedAt null/kosong tapi paid, fallback ke receivedAt.
+                val payDate = if (!ord.completedAt.isNullOrBlank() && ord.completedAt.length >= 10) {
+                    ord.completedAt.substring(0, 10)
+                } else if (recDateStr.isNotEmpty()) {
+                    recDateStr
+                } else {
+                    ""
+                }
+                if (payDate.isNotEmpty()) {
+                    paidOrderDateMap.getOrPut(payDate) { mutableListOf() }.add(ord)
+                }
+            }
+        }
+
+        // Generate 7 hari dari Senin s/d Minggu
+        val dayParser = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val dayLabels = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
+        val stats = mutableListOf<DayReportStat>()
+        val dayWalker = sCal.clone() as Calendar
+
+        var weekRevenueAcc = 0L
+        var weekOrdersAcc = 0
+
+        for (i in 0 until 7) {
+            val dateKey = dayParser.format(dayWalker.time)
+            val dayNum = dayWalker.get(Calendar.DAY_OF_MONTH).toString()
+
+            // Jumlah pesanan yang masuk pada hari ini
+            val ordersReceivedThisDay = orderReceivedDateMap[dateKey] ?: emptyList()
+            // Pesanan yang dibayar lunas pada hari ini
+            val paidOrdersThisDay = paidOrderDateMap[dateKey] ?: emptyList()
+
+            var revThisDay = 0L
+            for (ord in paidOrdersThisDay) {
+                val total = orderTotalMap[ord.id] ?: 0L
+                revThisDay += total
+            }
+
+            stats.add(
+                DayReportStat(
+                    dayLabel = dayLabels[i],
+                    dateKey = dateKey,
+                    dayNumber = dayNum,
+                    orderCount = ordersReceivedThisDay.size,
+                    revenue = revThisDay
+                )
+            )
+
+            weekRevenueAcc += revThisDay
+            weekOrdersAcc += ordersReceivedThisDay.size
+
+            dayWalker.add(Calendar.DAY_OF_MONTH, 1)
+        }
+
+        Tuple5(sCal, eCal, stats, weekRevenueAcc, weekOrdersAcc)
+    }
+
+    // Format label periode: e.g. "18 Nov – 24 Nov 2026" atau "Minggu Ini (18 - 24 Nov 2026)"
+    val periodLabel = remember(startCal, endCal, weekOffset) {
+        val dateFormat = SimpleDateFormat("d MMM", Locale("id", "ID"))
+        val yearFormat = SimpleDateFormat("yyyy", Locale("id", "ID"))
+        val startStr = dateFormat.format(startCal.time)
+        val endStr = dateFormat.format(endCal.time)
+        val yearStr = yearFormat.format(endCal.time)
+
+        val baseRange = "$startStr – $endStr $yearStr"
+        when (weekOffset) {
+            0 -> "Minggu Ini ($baseRange)"
+            -1 -> "1 Minggu Lalu ($baseRange)"
+            else -> baseRange
+        }
+    }
+
+    val currencyFormatter = remember {
+        NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID"))
+    }
+    val formattedTotalRevenue = "Rp " + currencyFormatter.format(totalWeekRevenue)
+
     AppMainLayout(
         modifier = Modifier.background(ReportColors.Background),
         topBar = {
             Header(
-                initials = state.userInitials,
                 onNotificationClick = onNotificationClick,
-                onAvatarClick = onAvatarClick,
             )
         },
         content = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = ContentMaxWidth),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PeriodChips(
-                    selected = state.selectedPeriod,
-                    onSelected = onPeriodSelected,
-                )
-
-                Text(
-                    text = state.periodLabel,
-                    modifier = Modifier.fillMaxWidth(),
-                    style = TextStyle(
-                        fontFamily = Inter,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp,
-                        color = ReportColors.Muted,
-                    ),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    StatCard(
-                        label = "Total Pendapatan",
-                        value = state.totalRevenue,
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        iconBackground = ReportColors.GreenTint,
-                        iconTint = ReportColors.Green,
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    StatCard(
-                        label = "Jumlah Pesanan",
-                        value = state.orderCount,
-                        icon = Icons.Outlined.ReceiptLong,
-                        iconBackground = ReportColors.PrimaryTint,
-                        iconTint = ReportColors.Primary,
-                        modifier = Modifier.weight(1f),
-                    )
+                    CircularProgressIndicator(color = ReportColors.Primary)
                 }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = ContentMaxWidth),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    // Header Navigasi Periode Mingguan (Bisa swipe / klik panah)
+                    WeeklyNavigationCard(
+                        periodLabel = periodLabel,
+                        canGoNext = weekOffset < 0,
+                        onPrevWeek = { weekOffset -= 1 },
+                        onNextWeek = {
+                            if (weekOffset < 0) weekOffset += 1
+                        }
+                    )
 
-                DownloadButton(
-                    onClick = onDownloadClick,
-                )
+                    // Kartu Statistik: Total Pendapatan & Jumlah Pesanan Minggu Ini
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        StatCard(
+                            label = "Total Pendapatan",
+                            value = formattedTotalRevenue,
+                            icon = Icons.Outlined.AccountBalanceWallet,
+                            iconBackground = ReportColors.GreenTint,
+                            iconTint = ReportColors.Green,
+                            modifier = Modifier.weight(1f),
+                        )
 
-                RevenueChart(
-                    title = state.chartTitle,
-                    subtitle = state.chartSubtitle,
-                    bars = state.bars,
-                )
+                        StatCard(
+                            label = "Jumlah Pesanan",
+                            value = "$totalWeekOrders",
+                            icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                            iconBackground = ReportColors.PrimaryTint,
+                            iconTint = ReportColors.Primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
 
-                Text(
-                    text = state.transactionsTitle,
-                    modifier = Modifier.fillMaxWidth(),
-                    style = TextStyle(
-                        fontFamily = Inter,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp,
-                        color = ReportColors.Text,
-                    ),
-                )
+                    // Tombol Unduh Laporan
+                    DownloadButton(
+                        onClick = onDownloadClick
+                    )
 
-                TransactionList(
-                    items = state.transactions,
-                    onItemClick = onTransactionClick,
-                )
+                    // Bar Chart 1: Jumlah Pesanan per Hari (Sen - Min, Swipeable)
+                    SwipeableCardContainer(
+                        onSwipeLeft = {
+                            // Geser ke minggu depan jika ada
+                            if (weekOffset < 0) weekOffset += 1
+                        },
+                        onSwipeRight = {
+                            // Geser ke 1 minggu sebelumnya
+                            weekOffset -= 1
+                        }
+                    ) {
+                        OrderCountBarChart(
+                            title = "Jumlah Pesanan per Hari",
+                            subtitle = "Urutan Senin – Minggu (geser untuk minggu lain)",
+                            dayStats = dayStats,
+                        )
+                    }
+
+                    // Bar Chart 2: Pendapatan per Hari (Sen - Min, Swipeable)
+                    SwipeableCardContainer(
+                        onSwipeLeft = {
+                            if (weekOffset < 0) weekOffset += 1
+                        },
+                        onSwipeRight = {
+                            weekOffset -= 1
+                        }
+                    ) {
+                        RevenueBarChart(
+                            title = "Pendapatan per Hari",
+                            subtitle = "Urutan Senin – Minggu (dalam ribu rupiah)",
+                            dayStats = dayStats,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             }
         },
         bottomBar = {
@@ -268,28 +377,60 @@ fun ReportScreen(
     )
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Helper Tuple                                                              */
+/* -------------------------------------------------------------------------- */
+private data class Tuple5<A, B, C, D, E>(
+    val a: A, val b: B, val c: C, val d: D, val e: E
+)
 
-/** Membatasi lebar konten di layar lebar dan memusatkannya. */
+/* -------------------------------------------------------------------------- */
+/*  Swipeable Card Container                                                  */
+/* -------------------------------------------------------------------------- */
 @Composable
-private fun CenteredContent(content: @Composable () -> Unit) {
+private fun SwipeableCardContainer(
+    onSwipeLeft: () -> Unit,
+    onSwipeRight: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var totalDrag by remember { mutableFloatStateOf(0f) }
+
     Box(
-        modifier = Modifier
-            .widthIn(max = ContentMaxWidth)
-            .fillMaxWidth(),
-    ) { content() }
+        modifier = modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDrag = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalDrag += dragAmount
+                    },
+                    onDragEnd = {
+                        val threshold = 60f
+                        if (totalDrag < -threshold) {
+                            onSwipeLeft()
+                        } else if (totalDrag > threshold) {
+                            onSwipeRight()
+                        }
+                        totalDrag = 0f
+                    },
+                    onDragCancel = {
+                        totalDrag = 0f
+                    }
+                )
+            }
+    ) {
+        content()
+    }
 }
 
 /* -------------------------------------------------------------------------- */
 /*  Header                                                                    */
-/*  ASUMSI: tombol notifikasi & avatar mengikuti halaman utama lain;          */
-/*  metadata hanya menyebut Header 56dp dengan judul null.                    */
 /* -------------------------------------------------------------------------- */
-
 @Composable
 private fun Header(
-    initials: String,
     onNotificationClick: () -> Unit,
-    onAvatarClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -316,64 +457,76 @@ private fun Header(
         ) {
             Icon(
                 imageVector = Icons.Outlined.Settings,
-                contentDescription = "Notifikasi",
+                contentDescription = "Pengaturan",
                 tint = AppColors.TextMain,
-            ) }
-    }
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Filter periode: chip tinggi 36, radius 18; lebar dibagi rata              */
-/* -------------------------------------------------------------------------- */
-
-@Composable
-private fun PeriodChips(
-    selected: ReportPeriod,
-    onSelected: (ReportPeriod) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ReportPeriod.values().forEach { period ->
-            val isSelected = period == selected
-            val shape = RoundedCornerShape(18.dp)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .clip(shape)
-                    .background(if (isSelected) ReportColors.Primary else ReportColors.Surface)
-                    .then(
-                        if (isSelected) Modifier else Modifier.border(1.dp, ReportColors.Border, shape),
-                    )
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.Tab,
-                        onClick = { onSelected(period) },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = period.label,
-                    maxLines = 1,
-                    style = TextStyle(
-                        fontFamily = Inter,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp,
-                        color = if (isSelected) ReportColors.OnPrimary else ReportColors.Muted,
-                    ),
-                )
-            }
+            )
         }
     }
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Kartu statistik: radius 16, padding 16, gap 8, ikon 28 (lingkaran) / 16   */
+/*  Weekly Navigation Card                                                    */
 /* -------------------------------------------------------------------------- */
+@Composable
+private fun WeeklyNavigationCard(
+    periodLabel: String,
+    canGoNext: Boolean,
+    onPrevWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(ReportColors.Surface)
+            .border(1.dp, ReportColors.Border, CardShape)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        IconButton(
+            onClick = onPrevWeek,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ChevronLeft,
+                contentDescription = "Minggu Sebelumnya",
+                tint = ReportColors.Primary
+            )
+        }
 
+        Text(
+            text = periodLabel,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            style = TextStyle(
+                fontFamily = Inter,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = ReportColors.Text,
+            ),
+            modifier = Modifier.weight(1f)
+        )
+
+        IconButton(
+            onClick = onNextWeek,
+            enabled = canGoNext,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = "Minggu Berikutnya",
+                tint = if (canGoNext) ReportColors.Primary else ReportColors.Border
+            )
+        }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  StatCard                                                                  */
+/* -------------------------------------------------------------------------- */
 @Composable
 private fun StatCard(
     label: String,
@@ -423,23 +576,29 @@ private fun StatCard(
             style = TextStyle(
                 fontFamily = Inter,
                 fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 color = ReportColors.Text,
             ),
         )
     }
 }
 
-/** Tombol unduh: tinggi 44, ikon download. Gaya outline teal (ASUMSI; label null). */
+/* -------------------------------------------------------------------------- */
+/*  Tombol Unduh Laporan                                                      */
+/* -------------------------------------------------------------------------- */
 @Composable
-private fun DownloadButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun DownloadButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val fieldShape = RoundedCornerShape(12.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(FieldShape)
+            .clip(fieldShape)
             .background(ReportColors.Surface)
-            .border(1.dp, ReportColors.Primary, FieldShape)
+            .border(1.dp, ReportColors.Primary, fieldShape)
             .clickable(role = Role.Button, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -464,21 +623,16 @@ private fun DownloadButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Grafik batang pendapatan: kartu putih, radius 16, padding 16              */
-/*  Kolom batang setinggi 164dp; lebar batang maks 40dp, lebar kolom dibagi   */
-/*  rata sehingga grafik menyesuaikan lebar layar. Batang diskalakan terhadap */
-/*  nilai tertinggi.                                                          */
+/*  Bar Chart 1: Jumlah Pesanan per Hari (Senin - Minggu)                     */
 /* -------------------------------------------------------------------------- */
-
 @Composable
-private fun RevenueChart(
+private fun OrderCountBarChart(
     title: String,
     subtitle: String,
-    bars: List<DayRevenue>,
+    dayStats: List<DayReportStat>,
     modifier: Modifier = Modifier,
 ) {
-    val maxValue = (bars.maxOfOrNull { it.value } ?: 0).coerceAtLeast(1)
-    val summary = bars.joinToString(", ") { "${it.label} ${it.value}" }
+    val maxCount = (dayStats.maxOfOrNull { it.orderCount } ?: 0).coerceAtLeast(1)
 
     Column(
         modifier = modifier
@@ -513,12 +667,16 @@ private fun RevenueChart(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(ChartHeight)
-                .semantics { contentDescription = "$title, $subtitle: $summary" },
+                .height(ChartHeight),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            bars.forEach { bar ->
-                val fraction = (bar.value.toFloat() / maxValue).coerceIn(0.04f, 1f)
+            dayStats.forEach { stat ->
+                val fraction = if (stat.orderCount > 0) {
+                    (stat.orderCount.toFloat() / maxCount).coerceIn(0.1f, 1f)
+                } else {
+                    0.04f
+                }
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -526,14 +684,14 @@ private fun RevenueChart(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = bar.value.toString(),
+                        text = if (stat.orderCount > 0) stat.orderCount.toString() else "0",
                         maxLines = 1,
                         textAlign = TextAlign.Center,
                         style = TextStyle(
                             fontFamily = Inter,
                             fontWeight = FontWeight.Medium,
                             fontSize = 11.sp,
-                            color = ReportColors.Muted,
+                            color = if (stat.orderCount > 0) ReportColors.Primary else ReportColors.Muted,
                         ),
                     )
                     Spacer(Modifier.height(4.dp))
@@ -546,21 +704,23 @@ private fun RevenueChart(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight(fraction)
-                                .widthIn(max = 40.dp)
+                                .widthIn(max = 36.dp)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                                .background(ReportColors.Primary),
+                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                .background(
+                                    if (stat.orderCount > 0) ReportColors.Primary else ReportColors.Border
+                                ),
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = bar.label,
+                        text = stat.dayLabel,
                         maxLines = 1,
                         style = TextStyle(
                             fontFamily = Inter,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
-                            color = ReportColors.Muted,
+                            color = ReportColors.Text,
                         ),
                     )
                 }
@@ -570,232 +730,111 @@ private fun RevenueChart(
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Daftar transaksi: kartu putih berisi baris setinggi 56dp (lebar 319dp     */
-/*  = 353 - padding 16 - border 1), dipisah divider 1dp.                      */
+/*  Bar Chart 2: Pendapatan per Hari (Senin - Minggu)                         */
 /* -------------------------------------------------------------------------- */
-
 @Composable
-private fun TransactionList(
-    items: List<ReportTransaction>,
-    onItemClick: (String) -> Unit,
+private fun RevenueBarChart(
+    title: String,
+    subtitle: String,
+    dayStats: List<DayReportStat>,
     modifier: Modifier = Modifier,
 ) {
+    // Nilai dalam ribu rupiah
+    val dayRevenuesInK = dayStats.map { (it.revenue / 1000).toInt() }
+    val maxRev = (dayRevenuesInK.maxOfOrNull { it } ?: 0).coerceAtLeast(1)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(CardShape)
             .background(ReportColors.Surface)
             .border(1.dp, ReportColors.Border, CardShape)
-            .padding(horizontal = 16.dp),
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (items.isEmpty()) {
-            // State kosong belum didesain (asumsi).
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Belum ada transaksi pada periode ini.",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 24.dp),
-                textAlign = TextAlign.Center,
+                text = title,
+                style = TextStyle(
+                    fontFamily = Inter,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    color = ReportColors.Text,
+                ),
+            )
+            Text(
+                text = subtitle,
                 style = TextStyle(
                     fontFamily = Inter,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 14.sp,
+                    fontSize = 12.sp,
                     color = ReportColors.Muted,
                 ),
             )
         }
 
-        items.forEachIndexed { index, item ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button) { onItemClick(item.orderId) }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(ChartHeight),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            dayStats.forEachIndexed { idx, stat ->
+                val revK = dayRevenuesInK[idx]
+                val fraction = if (revK > 0) {
+                    (revK.toFloat() / maxRev).coerceIn(0.1f, 1f)
+                } else {
+                    0.04f
+                }
+
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = item.customer,
+                        text = if (revK > 0) revK.toString() else "0",
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = ReportColors.Text,
-                        ),
-                    )
-                    Text(
-                        text = item.orderId,
+                        textAlign = TextAlign.Center,
                         style = TextStyle(
                             fontFamily = Inter,
                             fontWeight = FontWeight.Medium,
+                            fontSize = 11.sp,
+                            color = if (revK > 0) ReportColors.Green else ReportColors.Muted,
+                        ),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight(fraction)
+                                .widthIn(max = 36.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                .background(
+                                    if (revK > 0) Color(0xFF10B981) else ReportColors.Border
+                                ),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stat.dayLabel,
+                        maxLines = 1,
+                        style = TextStyle(
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
-                            color = ReportColors.Muted,
+                            color = ReportColors.Text,
                         ),
                     )
                 }
-                Text(
-                    text = item.amount,
-                    maxLines = 1,
-                    style = TextStyle(
-                        fontFamily = Inter,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = ReportColors.Primary,
-                    ),
-                )
-            }
-            if (index != items.lastIndex) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(ReportColors.Border),
-                )
             }
         }
     }
 }
-
-/* -------------------------------------------------------------------------- */
-/*  Bottom navigation: tinggi 76, pill 56x28 (radius 14), celah tengah FAB    */
-/*  Memakai MainTab dari halaman Daftar Pesanan.                              */
-/* -------------------------------------------------------------------------- */
-
-@Composable
-private fun BottomBar(
-    selected: MainTab,
-    onSelected: (MainTab) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ReportColors.Surface),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(ReportColors.Border),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Row(
-                modifier = Modifier
-                    .widthIn(max = ContentMaxWidth)
-                    .fillMaxWidth()
-                    .height(BottomBarHeight - 1.dp)
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val tabs = MainTab.entries
-                tabs.take(2).forEach { tab ->
-                    NavItem(tab, tab == selected, { onSelected(tab) }, Modifier.weight(1f))
-                }
-                Spacer(Modifier.width(FabSize + 16.dp)) // celah untuk FAB
-                tabs.drop(2).forEach { tab ->
-                    NavItem(tab, tab == selected, { onSelected(tab) }, Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NavItem(
-    tab: MainTab,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .selectable(selected = active, role = Role.Tab, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 56.dp, height = 28.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (active) ReportColors.PrimaryTint else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = tab.icon,
-                contentDescription = null,
-                tint = if (active) ReportColors.Primary else ReportColors.Muted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Text(
-            text = tab.label,
-            maxLines = 1,
-            style = TextStyle(
-                fontFamily = Inter,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 12.sp,
-                color = if (active) ReportColors.Primary else ReportColors.Muted,
-            ),
-        )
-    }
-}
-
-/** FAB: 56dp, bulat, #0F766E, bayangan seperti di halaman lain. */
-@Composable
-private fun AddOrderFab(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(FabSize)
-            .shadow(
-                elevation = 6.dp,
-                shape = CircleShape,
-                ambientColor = Color(0x400F1729),
-                spotColor = Color(0x400F1729),
-            )
-            .clip(CircleShape)
-            .background(ReportColors.Primary)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Add,
-            contentDescription = "Tambah pesanan",
-            tint = ReportColors.OnPrimary,
-            modifier = Modifier.size(26.dp),
-        )
-    }
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Preview                                                                   */
-/* -------------------------------------------------------------------------- */
-
-@Preview(name = "Phone 393x852", widthDp = 393, heightDp = 852, showBackground = true)
-@Composable
-private fun ReportPhonePreview() = ReportScreen()
-
-@Preview(name = "Small phone 320x568", widthDp = 320, heightDp = 568, showBackground = true)
-@Composable
-private fun ReportSmallPreview() = ReportScreen()
-
-@Preview(name = "Tablet 800x1280", widthDp = 800, heightDp = 1280, showBackground = true)
-@Composable
-private fun ReportTabletPreview() = ReportScreen()
-
-@Preview(name = "Tanpa transaksi", widthDp = 393, heightDp = 852, showBackground = true)
-@Composable
-private fun ReportEmptyPreview() = ReportScreen(state = ReportUiState(transactions = emptyList()))
-

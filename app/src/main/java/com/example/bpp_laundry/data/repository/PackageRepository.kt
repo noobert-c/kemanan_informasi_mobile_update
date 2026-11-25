@@ -37,11 +37,17 @@ class PackageRepository(
 
     suspend fun createPackage(
         name: String,
-        pricePerKg: Double,
+        pricePerKg: Double? = null,
+        pricePerClothes: Double? = null,
         estDays: Int
     ): Result<PackageResponse> = withContext(Dispatchers.IO) {
         try {
-            val request = CreatePackageRequest(name = name, pricePerKg = pricePerKg, estDays = estDays)
+            val request = CreatePackageRequest(
+                name = name,
+                pricePerKg = pricePerKg,
+                pricePerClothes = pricePerClothes,
+                estDays = estDays
+            )
             val response = apiService.createPackage(request)
             if (response.isSuccessful && response.body()?.data != null) {
                 Result.success(response.body()!!.data!!)
@@ -63,11 +69,18 @@ class PackageRepository(
     suspend fun updatePackage(
         id: Int,
         name: String,
-        pricePerKg: Double,
+        pricePerKg: Double? = null,
+        pricePerClothes: Double? = null,
         estDays: Int
     ): Result<PackageResponse> = withContext(Dispatchers.IO) {
         try {
-            val request = UpdatePackageRequest(id = id, name = name, pricePerKg = pricePerKg, estDays = estDays)
+            val request = UpdatePackageRequest(
+                id = id,
+                name = name,
+                pricePerKg = pricePerKg,
+                pricePerClothes = pricePerClothes,
+                estDays = estDays
+            )
             val response = apiService.updatePackage(request)
             if (response.isSuccessful && response.body()?.data != null) {
                 Result.success(response.body()!!.data!!)

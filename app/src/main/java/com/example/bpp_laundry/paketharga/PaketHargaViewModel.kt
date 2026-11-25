@@ -21,7 +21,8 @@ data class PkgCheckPointUi(
 data class ServicePackageUi(
     val id: Int,
     val name: String,
-    val pricePerKg: Int,
+    val pricePerKg: Int? = null,
+    val pricePerClothes: Int? = null,
     val days: Int,
     val checkPoints: List<PkgCheckPointUi> = emptyList()
 )
@@ -95,7 +96,8 @@ class PaketHargaViewModel(
                 ServicePackageUi(
                     id = pkg.id,
                     name = pkg.name,
-                    pricePerKg = pkg.pricePerKg.toInt(),
+                    pricePerKg = pkg.pricePerKg?.toInt(),
+                    pricePerClothes = pkg.pricePerClothes?.toInt(),
                     days = pkg.estDays,
                     checkPoints = pkgCps
                 )
@@ -111,7 +113,8 @@ class PaketHargaViewModel(
 
     fun createPackage(
         name: String,
-        pricePerKg: Int,
+        pricePerKg: Int?,
+        pricePerClothes: Int?,
         days: Int,
         checkpointIds: List<Int>,
         onSuccess: () -> Unit = {}
@@ -120,8 +123,10 @@ class PaketHargaViewModel(
             _errorMessage.value = "Nama paket tidak boleh kosong"
             return
         }
-        if (pricePerKg <= 0) {
-            _errorMessage.value = "Harga per kg harus lebih besar dari 0"
+        val hasPriceKg = pricePerKg != null && pricePerKg > 0
+        val hasPriceClothes = pricePerClothes != null && pricePerClothes > 0
+        if (!hasPriceKg && !hasPriceClothes) {
+            _errorMessage.value = "Minimal salah satu harga harus diisi: per kg atau per pakaian"
             return
         }
         if (days <= 0) {
@@ -133,7 +138,8 @@ class PaketHargaViewModel(
             _isLoading.value = true
             val pkgResult = packageRepository.createPackage(
                 name = name.trim(),
-                pricePerKg = pricePerKg.toDouble(),
+                pricePerKg = pricePerKg?.toDouble(),
+                pricePerClothes = pricePerClothes?.toDouble(),
                 estDays = days
             )
 
@@ -158,7 +164,8 @@ class PaketHargaViewModel(
     fun updatePackage(
         id: Int,
         name: String,
-        pricePerKg: Int,
+        pricePerKg: Int?,
+        pricePerClothes: Int?,
         days: Int,
         checkpointIds: List<Int>,
         onSuccess: () -> Unit = {}
@@ -167,8 +174,10 @@ class PaketHargaViewModel(
             _errorMessage.value = "Nama paket tidak boleh kosong"
             return
         }
-        if (pricePerKg <= 0) {
-            _errorMessage.value = "Harga per kg harus lebih besar dari 0"
+        val hasPriceKg = pricePerKg != null && pricePerKg > 0
+        val hasPriceClothes = pricePerClothes != null && pricePerClothes > 0
+        if (!hasPriceKg && !hasPriceClothes) {
+            _errorMessage.value = "Minimal salah satu harga harus diisi: per kg atau per pakaian"
             return
         }
         if (days <= 0) {
@@ -181,7 +190,8 @@ class PaketHargaViewModel(
             val pkgResult = packageRepository.updatePackage(
                 id = id,
                 name = name.trim(),
-                pricePerKg = pricePerKg.toDouble(),
+                pricePerKg = pricePerKg?.toDouble(),
+                pricePerClothes = pricePerClothes?.toDouble(),
                 estDays = days
             )
 

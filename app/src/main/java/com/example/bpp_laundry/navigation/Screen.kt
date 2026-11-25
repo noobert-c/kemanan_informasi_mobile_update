@@ -11,6 +11,11 @@ object Screen {
     const val Register = "register"
     const val Home = "home"
     const val Orders = "orders"
+    const val Customers = "customers"
+    const val Report = "report"
+    const val AddOrder = "add_order"
+    const val OrderDetail = "order_detail"
+    const val Settings = "settings"
 
     const val ForgotPassword = "forgotpassword"
     const val ForgotPasswordEmail = "forgotpasswordemail"

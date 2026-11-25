@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.bpp_laundry.ui.layout.AppMainLayout
 
 /* -------------------------------------------------------------------------- */
 /*  Design tokens (dari metadata Figma node 1:955)                            */
@@ -112,87 +113,63 @@ private val features = listOf(
 /*  Screen                                                                    */
 /* -------------------------------------------------------------------------- */
 
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun AboutScreen(
     versionName: String = "1.0.0", // isi dari BuildConfig.VERSION_NAME
-    onBackClick: () -> Unit = {},  // -> Pengaturan (1:4193, asumsi)
+    onBackClick: () -> Unit = {},  // -> Pengaturan
 ) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AboutColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        val minHeight = maxHeight
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter,
-        ) {
+    AppMainLayout(
+        horizontalPadding = 20.dp,
+        verticalPadding = 16.dp,
+        contentGap = 20.dp,
+        bottomBarHeight = 0.dp,
+        topBar = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BackButton(onClick = onBackClick)
+                Text(
+                    text = "Tentang Aplikasi",
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp,
+                        color = AboutColors.Text,
+                    ),
+                )
+            }
+        },
+        content = {
             Column(
                 modifier = Modifier
                     .widthIn(max = ContentMaxWidth)
-                    .fillMaxWidth()
-                    .heightIn(min = minHeight),
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                // ----- Judul halaman (tinggi 56) -----
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    BackButton(onClick = onBackClick)
-                    Text(
-                        text = "Tentang Aplikasi",
-                        style = TextStyle(
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 24.sp,
-                            color = AboutColors.Text,
-                        ),
-                    )
-                }
+                AppIdentity(versionName = versionName)
 
-                // ----- Konten -----
+                Text(
+                    text = "Asisten usaha laundry Anda. Kelola pesanan, pelanggan, dan pembayaran dengan lebih mudah dalam satu aplikasi.",
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = AboutColors.Muted,
+                    ),
+                )
+
+                FeatureCard()
+
+                // Pengembang dan hak cipta
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp), // content_gap
-                ) {
-                    AppIdentity(versionName = versionName)
-
-                    Text(
-                        text = "Asisten usaha laundry Anda. Kelola pesanan, pelanggan, dan pembayaran dengan lebih mudah dalam satu aplikasi.",
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        style = TextStyle(
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp, // 1,4 x 14sp
-                            color = AboutColors.Muted,
-                        ),
-                    )
-
-                    FeatureCard()
-                }
-
-                // Mendorong footer ke bawah pada layar tinggi.
-                Spacer(Modifier.weight(1f))
-
-                // ----- Pengembang dan hak cipta -----
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .padding(vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -201,7 +178,7 @@ fun AboutScreen(
                 }
             }
         }
-    }
+    )
 }
 
 /* -------------------------------------------------------------------------- */

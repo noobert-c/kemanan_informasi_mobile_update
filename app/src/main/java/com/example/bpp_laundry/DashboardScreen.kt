@@ -1,22 +1,22 @@
 package com.example.bpp_laundry
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SettingsBackupRestore
-import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,52 +24,208 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.bpp_laundry.dashboard.DashboardTab
 import com.example.bpp_laundry.dashboard.OrderStatus
 import com.example.bpp_laundry.dashboard.RecentOrder
+import com.example.bpp_laundry.data.repository.OrderRepository
 import com.example.bpp_laundry.ui.components.AppBottomNavigation
 import com.example.bpp_laundry.ui.components.AppOrderCard
 import com.example.bpp_laundry.ui.components.DashboardStatCard
 import com.example.bpp_laundry.ui.layout.AppMainLayout
 import com.example.bpp_laundry.ui.theme.AppColors
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun DashboardScreen(
+    currentUserId: Int? = null,
     onOrderClick: (String) -> Unit = {},
     onAddOrderClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onTabSelected: (DashboardTab) -> Unit = {},
 ) {
+    val repository = remember { OrderRepository() }
+    val rupiahFormatter = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID")) }
+
     var selectedTab by remember {
         mutableStateOf(DashboardTab.Dashboard)
     }
 
-    val recentOrders = remember {
-        listOf(
-            RecentOrder(
-                id = "#ORD-001",
-                customer = "Andi Saputra",
-                detail = "Cuci Komplit • 3 kg",
-                status = OrderStatus.Dicuci,
-                price = "Rp15.000",
-            ),
-            RecentOrder(
-                id = "#ORD-002",
-                customer = "Siti Rahma",
-                detail = "Cuci + Setrika • 5 kg",
-                status = OrderStatus.Diterima,
-                price = "Rp25.000",
-            ),
-            RecentOrder(
-                id = "#ORD-003",
-                customer = "Budi Santoso",
-                detail = "Setrika • 2 kg",
-                status = OrderStatus.Disetrika,
-                price = "Rp10.000",
-            ),
-        )
+    var isLoading by remember { mutableStateOf(true) }
+    var totalActiveOrdersCount by remember { mutableIntStateOf(0) }
+    var inProcessOrdersCount by remember { mutableIntStateOf(0) }
+    var readyOrdersCount by remember { mutableIntStateOf(0) }
+    var todayRevenueLong by remember { mutableStateOf(0L) }
+    var recentOrdersList by remember { mutableStateOf<List<RecentOrder>>(emptyList()) }
+
+    // Memuat data dari database
+    LaunchedEffect(currentUserId) {
+        isLoading = true
+        try {
+            val ordersRes = repository.getOrders(createdBy = currentUserId)
+            val itemsRes = repository.getOrderItems()
+            val checkpointsRes = repository.getOrderCheckpoints()
+
+            val ordersData = ordersRes.getOrNull() ?: emptyList()
+            val itemsData = itemsRes.getOrNull() ?: emptyList()
+            val checkpointsData = checkpointsRes.getOrNull() ?: emptyList()
+
+            val itemsByOrderId = itemsData.groupBy { it.orderId }
+            val checkpointsByOrderId = checkpointsData.groupBy { it.orderId }
+
+            // Filter pesanan hari ini saja berdasarkan receivedAt
+            val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+            val todayOrders = ordersData.filter { order ->
+                val recAt = order.receivedAt ?: ""
+                recAt.startsWith(todayStr)
+            }
+
+            // Hitung pendapatan hanya untuk pesanan yang lunas HARI INI
+            // (termasuk pesanan dari hari sebelumnya yang baru dilunasi hari ini)
+            var revenueSum = 0L
+            for (order in ordersData) {
+                val isPaid = order.paymentStatus?.equals("paid", ignoreCase = true) == true
+                if (isPaid) {
+                    val payDateStr = if (!order.completedAt.isNullOrBlank() && order.completedAt.length >= 10) {
+                        order.completedAt.substring(0, 10)
+                    } else {
+                        val rec = order.receivedAt ?: ""
+                        if (rec.length >= 10) rec.substring(0, 10) else ""
+                    }
+
+                    if (payDateStr == todayStr) {
+                        val itemsForOrder = itemsByOrderId[order.id] ?: emptyList()
+                        val totalOrderPrice = itemsForOrder.sumOf { item ->
+                            val w = item.weightKg ?: 0.0
+                            val pkgPrice = item.pricePerKg ?: 0.0
+                            val c = item.clothesAmount ?: 0
+                            val clothesPrice = item.pricePerClothes ?: 0.0
+                            (w * pkgPrice) + (c * clothesPrice)
+                        }.toLong()
+                        revenueSum += totalOrderPrice
+                    }
+                }
+            }
+
+            // Hitung statistik ringkasan:
+            // 1. Pesanan (Total aktif hari ini): pesanan masuk hari ini yang belum selesai (cpId != 5)
+            // 2. Diproses: seluruh pesanan yang SAAT INI sedang diproses (cpId == 3),
+            //    termasuk pesanan dari hari-hari sebelumnya yang masih diproses sampai hari ini.
+            // 3. Selesai: pesanan yang SELESAI PADA HARI INI (cpId == 5 atau cpId == 4) dengan completedAt/tanggal selesai hari ini.
+            var activeTodayCount = 0
+            var inProcessCount = 0
+            var completedTodayCount = 0
+
+            for (order in ordersData) {
+                val checkpointsForOrder = checkpointsByOrderId[order.id] ?: emptyList()
+                val latestCp = checkpointsForOrder.firstOrNull()
+                val cpId = latestCp?.checkpointId ?: 2
+
+                val recAt = order.receivedAt ?: ""
+                val isReceivedToday = recAt.startsWith(todayStr)
+
+                // Pesanan masuk hari ini yang belum selesai
+                if (isReceivedToday && cpId != 5) {
+                    activeTodayCount++
+                }
+
+                // Masih diproses sampai hari ini (checkpoint 3 = Diproses)
+                if (cpId == 3) {
+                    inProcessCount++
+                }
+
+                // Selesai di hari ini:
+                // Cek apakah checkpoint saat ini adalah Selesai (5) atau Siap Diambil (4),
+                // dan tanggal completedAt adalah hari ini (atau jika completedAt kosong tapi masuk hari ini)
+                if (cpId == 5 || cpId == 4) {
+                    val compAt = order.completedAt ?: ""
+                    val isCompletedToday = if (compAt.length >= 10) {
+                        compAt.startsWith(todayStr)
+                    } else {
+                        // fallback jika completedAt null, cek receivedAt
+                        isReceivedToday
+                    }
+                    if (isCompletedToday) {
+                        completedTodayCount++
+                    }
+                }
+            }
+
+            // Mapping pesanan hari ini
+            val mappedOrders = todayOrders.map { order ->
+                val itemsForOrder = itemsByOrderId[order.id] ?: emptyList()
+                val checkpointsForOrder = checkpointsByOrderId[order.id] ?: emptyList()
+
+                // Hitung total harga
+                val totalPriceLong = itemsForOrder.sumOf { item ->
+                    val w = item.weightKg ?: 0.0
+                    val pkgPrice = item.pricePerKg ?: 0.0
+                    val c = item.clothesAmount ?: 0
+                    val clothesPrice = item.pricePerClothes ?: 0.0
+                    (w * pkgPrice) + (c * clothesPrice)
+                }.toLong()
+
+                val priceText = "Rp${rupiahFormatter.format(totalPriceLong)}"
+
+                // Detail teks layanan
+                val firstItem = itemsForOrder.firstOrNull()
+                val detailText = if (firstItem != null) {
+                    val pkgName = firstItem.packageName ?: "Paket Laundry"
+                    val w = firstItem.weightKg
+                    val c = firstItem.clothesAmount
+                    if (w != null && w > 0) {
+                        val weightStr = if (w % 1.0 == 0.0) String.format(Locale.getDefault(), "%.0f", w) else String.format(Locale.getDefault(), "%.1f", w)
+                        "$pkgName • $weightStr kg"
+                    } else if (c != null && c > 0) {
+                        "$pkgName • $c helai"
+                    } else {
+                        pkgName
+                    }
+                } else {
+                    "Layanan Laundry"
+                }
+
+                // Checkpoint terakhir berdasarkan checkpoint_id
+                val latestCheckpoint = checkpointsForOrder.firstOrNull()
+                val cpId = latestCheckpoint?.checkpointId ?: 2
+                val status = when (cpId) {
+                    2 -> OrderStatus.Diterima
+                    3 -> OrderStatus.Diproses
+                    4 -> OrderStatus.SiapDiambil
+                    5 -> OrderStatus.Selesai
+                    6 -> OrderStatus.Diantar
+                    else -> OrderStatus.Diterima
+                }
+
+                // Gunakan orderCode untuk ID tampilan & navigasi (fallback ke order.id.toString())
+                val displayId = order.orderCode ?: "ORD-${order.id}"
+
+                RecentOrder(
+                    id = displayId,
+                    customer = order.customerName ?: "Pelanggan",
+                    detail = detailText,
+                    status = status,
+                    price = priceText,
+                )
+            }
+
+            totalActiveOrdersCount = activeTodayCount
+            inProcessOrdersCount = inProcessCount
+            readyOrdersCount = completedTodayCount
+            todayRevenueLong = revenueSum
+
+            // Pesanan terbaru hari ini (maksimal 5)
+            recentOrdersList = mappedOrders.take(5)
+        } catch (e: Exception) {
+            android.util.Log.e("DashboardScreen", "Error loading dashboard data: ${e.message}", e)
+        } finally {
+            isLoading = false
+        }
     }
 
     AppMainLayout(
@@ -91,7 +247,7 @@ fun DashboardScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Notifikasi",
+                        contentDescription = "Pengaturan",
                         tint = AppColors.TextMain,
                     )
                 }
@@ -117,7 +273,6 @@ fun DashboardScreen(
             }
 
             // Ringkasan statistik
-
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -134,14 +289,14 @@ fun DashboardScreen(
                 ) {
                     DashboardStatCard(
                         title = "Pesanan",
-                        value = "12",
+                        value = totalActiveOrdersCount.toString(),
                         prefixIcon = painterResource(R.drawable.ic_dashboard_order),
                         modifier = Modifier.weight(1f),
                     )
 
                     DashboardStatCard(
                         title = "Diproses",
-                        value = "5",
+                        value = inProcessOrdersCount.toString(),
                         prefixIcon = painterResource(R.drawable.ic_dashboard_process),
                         modifier = Modifier.weight(1f),
                     )
@@ -153,20 +308,19 @@ fun DashboardScreen(
                 ) {
                     DashboardStatCard(
                         title = "Selesai",
-                        value = "7",
+                        value = readyOrdersCount.toString(),
                         prefixIcon = painterResource(R.drawable.ic_dashboard_ready),
                         modifier = Modifier.weight(1f),
                     )
 
                     DashboardStatCard(
                         title = "Pendapatan",
-                        value = "Rp350rb",
+                        value = "Rp${rupiahFormatter.format(todayRevenueLong)}",
                         prefixIcon = painterResource(R.drawable.ic_dashboard_gain),
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
-
 
             // Pesanan terbaru
             Column(
@@ -179,11 +333,35 @@ fun DashboardScreen(
                     color = AppColors.TextMain,
                 )
 
-                recentOrders.forEach { order ->
-                    AppOrderCard(
-                        order = order,
-                        onDetailClick = onOrderClick,
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = AppColors.PrimaryApp,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
+                } else if (recentOrdersList.isEmpty()) {
+                    Text(
+                        text = "Belum ada pesanan terbaru.",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        textAlign = TextAlign.Center,
+                        fontSize = 14.sp,
+                        color = AppColors.TextSecondary,
                     )
+                } else {
+                    recentOrdersList.forEach { order ->
+                        AppOrderCard(
+                            order = order,
+                            onDetailClick = onOrderClick,
+                        )
+                    }
                 }
             }
         },

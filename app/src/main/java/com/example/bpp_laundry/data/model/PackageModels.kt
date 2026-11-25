@@ -21,7 +21,10 @@ data class PackageResponse(
     val name: String,
 
     @SerializedName("price_per_kg")
-    val pricePerKg: Double,
+    val pricePerKg: Double? = null,
+
+    @SerializedName("price_per_clothes")
+    val pricePerClothes: Double? = null,
 
     @SerializedName("est_days")
     val estDays: Int
@@ -32,7 +35,10 @@ data class CreatePackageRequest(
     val name: String,
 
     @SerializedName("price_per_kg")
-    val pricePerKg: Double,
+    val pricePerKg: Double? = null,
+
+    @SerializedName("price_per_clothes")
+    val pricePerClothes: Double? = null,
 
     @SerializedName("est_days")
     val estDays: Int
@@ -46,7 +52,10 @@ data class UpdatePackageRequest(
     val name: String,
 
     @SerializedName("price_per_kg")
-    val pricePerKg: Double,
+    val pricePerKg: Double? = null,
+
+    @SerializedName("price_per_clothes")
+    val pricePerClothes: Double? = null,
 
     @SerializedName("est_days")
     val estDays: Int

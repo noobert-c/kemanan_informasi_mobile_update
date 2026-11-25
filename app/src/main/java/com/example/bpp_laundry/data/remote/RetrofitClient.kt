@@ -13,7 +13,7 @@ object RetrofitClient {
      *   Gunakan IP Laptop/PC Anda pada jaringan Wi-Fi yang sama,
      *   contoh: "http://192.168.1.15/" atau "http://192.168.1.15:8000/"
      */
-    private const val BASE_URL = "http://192.168.1.11/"
+    private const val BASE_URL = "http://10.11.9.68/"
 
     val instance: ApiService by lazy {
         val retrofit = Retrofit.Builder()

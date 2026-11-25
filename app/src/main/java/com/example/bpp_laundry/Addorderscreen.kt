@@ -1,5 +1,6 @@
 package com.example.bpp_laundry
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,16 +34,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +61,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -74,27 +79,31 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.bpp_laundry.data.model.CustomerResponse
+import com.example.bpp_laundry.data.model.PackageResponse
+import com.example.bpp_laundry.order.AddOrderUiState
+import com.example.bpp_laundry.order.AddOrderViewModel
 import com.example.bpp_laundry.ui.components.AppTopSpacer
 import java.util.Locale
-import kotlin.math.roundToLong
 
 /* -------------------------------------------------------------------------- */
 /*  Tema & parameter layout                                                   */
-/*  Catatan: teks/warna bertanda "ASUMSI" tidak ada di metadata Figma.        */
 /* -------------------------------------------------------------------------- */
 
 private object AddOrderColors {
     val Primary = Color(0xFF0F766E)
     val OnPrimary = Color.White
-    val Background = Color(0xFFF8FAFC)   // ASUMSI
+    val Background = Color(0xFFF8FAFC)
     val Surface = Color.White
     val Border = Color(0xFFE2E8F0)
     val Muted = Color(0xFF64748B)
     val Text = Color(0xFF0F172A)
+    val Danger = Color(0xFFEF4444)
 }
 
-/** Parameter dari spesifikasi layout. */
 private object AddOrderLayout {
     val HorizontalPadding = 24.dp
     val VerticalPadding = 16.dp
@@ -109,9 +118,7 @@ private object AddOrderLayout {
     val DialogMaxWidth = 342.dp
 }
 
-/** Ganti dengan font Inter dari res/font bila sudah ada. */
 private val Inter: FontFamily = FontFamily.Default
-
 private val FieldShape = RoundedCornerShape(12.dp)
 private val CardShape = RoundedCornerShape(16.dp)
 
@@ -130,63 +137,6 @@ private fun inter(
 
 private val InputTextStyle = inter(14.sp)
 
-/* -------------------------------------------------------------------------- */
-/*  Model UI                                                                  */
-/* -------------------------------------------------------------------------- */
-
-data class ServiceOption(val name: String, val ratePerKg: Long)
-
-data class OrderOption(
-    val id: String,
-    val label: String,
-    val description: String? = null,
-    val checked: Boolean = false,
-)
-
-data class AddOrderUiState(
-    val customerQuery: String = "",
-    val selectedCustomer: String? = null,
-    val customerSuggestions: List<String> = emptyList(),
-    val services: List<ServiceOption> = sampleServices,
-    val selectedService: ServiceOption? = null,
-    val weight: String = "",          // kg, boleh koma atau titik
-    val ratePerKg: String = "",       // hanya digit, diisi otomatis dari layanan
-    val receivedDate: String = "",    // sudah diformat, mis. "8 Nov 2026"
-    val estimateDate: String = "",
-    val options: List<OrderOption> = sampleOptions,
-    val paymentMethods: List<String> = samplePaymentMethods,
-    val selectedPayment: String? = null,
-) {
-    val weightValue: Double? get() = weight.replace(',', '.').toDoubleOrNull()
-    val rateValue: Long? get() = ratePerKg.toLongOrNull()
-    val total: Long get() = ((weightValue ?: 0.0) * (rateValue ?: 0L)).roundToLong()
-
-    /** Ada data terisi -> tampilkan dialog konfirmasi saat keluar. */
-    val isDirty: Boolean
-        get() = customerQuery.isNotBlank() || selectedService != null || weight.isNotBlank() ||
-                ratePerKg.isNotBlank() || selectedPayment != null
-
-    /** Syarat tombol simpan aktif (ASUMSI: tanggal opsional). */
-    val canSave: Boolean
-        get() = selectedCustomer != null && selectedService != null &&
-                (weightValue ?: 0.0) > 0.0 && (rateValue ?: 0L) > 0L && selectedPayment != null
-}
-
-private val sampleServices = listOf(
-    ServiceOption("Cuci Kering", 6_000),
-    ServiceOption("Cuci + Setrika", 8_000),
-    ServiceOption("Express", 12_000),
-)
-
-// ASUMSI: label & deskripsi checkbox.
-private val sampleOptions = listOf(
-    OrderOption("notify_wa", "Bayar Sekarang", checked = false),
-    OrderOption("delivery", "Layanan antar", "Tambahan biaya berdasarkan jarak"),
-)
-
-// ASUMSI: metode pembayaran.
-private val samplePaymentMethods = listOf("Tunai", "QRIS", "Transfer Bank")
-
 private fun formatRupiah(value: Long): String =
     "Rp " + String.format(Locale.forLanguageTag("id-ID"), "%,d", value)
 
@@ -201,63 +151,123 @@ private fun sanitizeWeight(input: String): String {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Route: state lokal sementara (hapus saat sudah ada ViewModel/DB)          */
-/* -------------------------------------------------------------------------- */
-
-@Composable
-fun AddOrderRoute(
-    onExit: () -> Unit = {},
-    onSaved: () -> Unit = {},
-) {
-    var state by remember { mutableStateOf(AddOrderUiState()) }
-
-    AddOrderScreen(
-        state = state,
-        onCustomerQueryChange = { q ->
-            state = state.copy(
-                customerQuery = q,
-                selectedCustomer = null,
-                customerSuggestions = if (q.isBlank()) emptyList()
-                else listOf("Rina Kartika", "Andi Pratama", "Dewi Lestari")
-                    .filter { it.contains(q, ignoreCase = true) },
-            )
-        },
-        onCustomerSelected = {
-            state = state.copy(
-                customerQuery = it,
-                selectedCustomer = it,
-                customerSuggestions = emptyList(),
-            )
-        },
-        onServiceSelected = {
-            state = state.copy(selectedService = it, ratePerKg = it.ratePerKg.toString())
-        },
-        onWeightChange = { state = state.copy(weight = it) },
-        onOptionToggle = { id, checked ->
-            state = state.copy(
-                options = state.options.map { if (it.id == id) it.copy(checked = checked) else it },
-            )
-        },
-        onPaymentSelected = { state = state.copy(selectedPayment = it) },
-        onSaveClick = onSaved,
-        onExit = onExit,
-    )
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Screen                                                                    */
+/*  Entry Screen yang terhubung ke ViewModel                                  */
 /* -------------------------------------------------------------------------- */
 
 @Composable
 fun AddOrderScreen(
+    viewModel: AddOrderViewModel = viewModel(),
+    onExit: () -> Unit = {},
+    onSaved: () -> Unit = {},
+) {
+    val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    var activeQrPayment by remember { mutableStateOf<PaymentQrUiState?>(null) }
+    var showCashConfirmDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.successMessage) {
+        state.successMessage?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearMessages()
+        }
+    }
+
+    LaunchedEffect(state.errorMessage) {
+        state.errorMessage?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Jika sedang di halaman QR Payment
+    if (activeQrPayment != null) {
+        PaymentQrScreen(
+            state = activeQrPayment!!,
+            onBackClick = { activeQrPayment = null },
+            onPaymentConfirmed = {
+                viewModel.saveOrder(onSaved = {
+                    activeQrPayment = null
+                    onSaved()
+                })
+            }
+        )
+    } else {
+        AddOrderScreenContent(
+            state = state,
+            onCustomerQueryChange = viewModel::onCustomerQueryChange,
+            onCustomerSelected = viewModel::onCustomerSelected,
+            onPackageSelected = viewModel::onPackageSelected,
+            onWeightChange = viewModel::onWeightChange,
+            onClothesAmountChange = viewModel::onClothesAmountChange,
+            onWhiteClothesToggle = viewModel::onWhiteClothesToggle,
+            onBayarSekarangToggle = viewModel::onBayarSekarangToggle,
+            onDeliveryToggle = viewModel::onDeliveryToggle,
+            onPaymentSelected = viewModel::onPaymentSelected,
+            onSaveClick = {
+                if (state.selectedPayment == "QRIS") {
+                    val weightText = if (state.weightValue != null && state.weightValue!! > 0) {
+                        val w = state.weightValue!!
+                        if (w % 1.0 == 0.0) "${w.toLong()} kg" else "$w kg".replace('.', ',')
+                    } else null
+                    val clothesText = if (state.isWhiteClothes && state.clothesAmountValue != null && state.clothesAmountValue!! > 0) {
+                        "${state.clothesAmountValue} helai"
+                    } else null
+
+                    activeQrPayment = PaymentQrUiState(
+                        amount = formatRupiah(state.total),
+                        packageType = state.selectedPackage?.name ?: "-",
+                        weight = weightText,
+                        clothesAmount = clothesText,
+                        customerName = state.selectedCustomer?.name ?: state.customerQuery.ifBlank { "Pelanggan" },
+                        qrSeed = "QR-" + System.currentTimeMillis().toString().takeLast(6)
+                    )
+                } else {
+                    // Tunai -> Tampilkan pop up konfirmasi
+                    showCashConfirmDialog = true
+                }
+            },
+            onExit = onExit,
+        )
+
+        if (showCashConfirmDialog) {
+            val weightText = if (state.weightValue != null && state.weightValue!! > 0) {
+                val w = state.weightValue!!
+                if (w % 1.0 == 0.0) "${w.toLong()} kg" else "$w kg".replace('.', ',')
+            } else null
+            val clothesText = if (state.isWhiteClothes && state.clothesAmountValue != null && state.clothesAmountValue!! > 0) {
+                "${state.clothesAmountValue} helai"
+            } else null
+
+            CashConfirmationDialog(
+                customerName = state.selectedCustomer?.name ?: state.customerQuery.ifBlank { "Pelanggan" },
+                packageName = state.selectedPackage?.name ?: "-",
+                weight = weightText,
+                clothesAmount = clothesText,
+                totalAmount = formatRupiah(state.total),
+                onDismiss = { showCashConfirmDialog = false },
+                onConfirm = {
+                    showCashConfirmDialog = false
+                    viewModel.saveOrder(onSaved = onSaved)
+                }
+            )
+        }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Komponen Layar Utama                                                      */
+/* -------------------------------------------------------------------------- */
+
+@Composable
+fun AddOrderScreenContent(
     state: AddOrderUiState = AddOrderUiState(),
     onCustomerQueryChange: (String) -> Unit = {},
-    onCustomerSelected: (String) -> Unit = {},
-    onServiceSelected: (ServiceOption) -> Unit = {},   // isi ratePerKg dari layanan
+    onCustomerSelected: (CustomerResponse) -> Unit = {},
+    onPackageSelected: (PackageResponse) -> Unit = {},
     onWeightChange: (String) -> Unit = {},
-    onReceivedDateClick: () -> Unit = {},
-    onEstimateDateClick: () -> Unit = {},
-    onOptionToggle: (id: String, checked: Boolean) -> Unit = { _, _ -> },
+    onClothesAmountChange: (String) -> Unit = {},
+    onWhiteClothesToggle: (Boolean) -> Unit = {},
+    onBayarSekarangToggle: (Boolean) -> Unit = {},
+    onDeliveryToggle: (Boolean) -> Unit = {},
     onPaymentSelected: (String) -> Unit = {},
     onSaveClick: () -> Unit = {},
     onExit: () -> Unit = {},
@@ -275,14 +285,13 @@ fun AddOrderScreen(
             .background(AddOrderColors.Background),
         contentAlignment = Alignment.TopCenter,
     ) {
-        // Kolom utama dibatasi lebarnya untuk tablet.
         Column(
             modifier = Modifier
                 .widthIn(max = AddOrderLayout.ContentMaxWidth)
                 .fillMaxSize(),
         ) {
             TopBar(
-                title = "Tambah Pesanan", // ASUMSI
+                title = "Tambah Pesanan",
                 onBack = ::requestExit,
             )
 
@@ -308,19 +317,21 @@ fun AddOrderScreen(
                     state = state,
                     onCustomerQueryChange = onCustomerQueryChange,
                     onCustomerSelected = onCustomerSelected,
-                    onServiceSelected = onServiceSelected,
+                    onPackageSelected = onPackageSelected,
                     onWeightChange = onWeightChange,
-                    onReceivedDateClick = onReceivedDateClick,
-                    onEstimateDateClick = onEstimateDateClick,
-                    onOptionToggle = onOptionToggle,
+                    onClothesAmountChange = onClothesAmountChange,
+                    onWhiteClothesToggle = onWhiteClothesToggle,
+                    onBayarSekarangToggle = onBayarSekarangToggle,
+                    onDeliveryToggle = onDeliveryToggle,
                     onPaymentSelected = onPaymentSelected,
                 )
             }
         }
 
-        // Bottom bar mengambang di atas konten.
+        // Bottom bar mengambang di atas konten
         BottomBar(
             enabled = state.canSave,
+            isSubmitting = state.isSubmitting,
             onSaveClick = onSaveClick,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -346,7 +357,7 @@ private fun TopBar(title: String, onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .zIndex(1f) // agar shadow tampil di atas konten yang di-scroll
+            .zIndex(1f)
             .shadow(
                 elevation = AddOrderLayout.TopBarElevation,
                 ambientColor = AddOrderColors.Text.copy(alpha = AddOrderLayout.TopBarShadowAlpha),
@@ -388,6 +399,7 @@ private fun TopBar(title: String, onBack: () -> Unit) {
 @Composable
 private fun BottomBar(
     enabled: Boolean,
+    isSubmitting: Boolean,
     onSaveClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -403,8 +415,9 @@ private fun BottomBar(
         contentAlignment = Alignment.Center,
     ) {
         SaveButton(
-            text = "Simpan Pesanan", // ASUMSI
-            enabled = enabled,
+            text = if (isSubmitting) "Menyimpan Pesanan..." else "Simpan Pesanan",
+            enabled = enabled && !isSubmitting,
+            isLoading = isSubmitting,
             onClick = onSaveClick,
         )
     }
@@ -418,31 +431,40 @@ private fun BottomBar(
 private fun OrderForm(
     state: AddOrderUiState,
     onCustomerQueryChange: (String) -> Unit,
-    onCustomerSelected: (String) -> Unit,
-    onServiceSelected: (ServiceOption) -> Unit,
+    onCustomerSelected: (CustomerResponse) -> Unit,
+    onPackageSelected: (PackageResponse) -> Unit,
     onWeightChange: (String) -> Unit,
-    onReceivedDateClick: () -> Unit,
-    onEstimateDateClick: () -> Unit,
-    onOptionToggle: (id: String, checked: Boolean) -> Unit,
+    onClothesAmountChange: (String) -> Unit,
+    onWhiteClothesToggle: (Boolean) -> Unit,
+    onBayarSekarangToggle: (Boolean) -> Unit,
+    onDeliveryToggle: (Boolean) -> Unit,
     onPaymentSelected: (String) -> Unit,
 ) {
-    CustomerSection(
+    // 1. Pelanggan (Input Search dengan Dropdown Suggestion persis seperti Jenis Layanan)
+    CustomerSearchField(
         query = state.customerQuery,
-        suggestions = state.customerSuggestions,
         selectedCustomer = state.selectedCustomer,
+        customers = state.customers,
         onQueryChange = onCustomerQueryChange,
         onSelected = onCustomerSelected,
     )
 
+    // 2. Paket Layanan (diambil dari database)
     SelectField(
-        label = "Jenis Layanan",
-        placeholder = "Pilih jenis layanan",
-        selectedText = state.selectedService?.name,
-        options = state.services,
-        optionLabel = { "${it.name} • ${formatRupiah(it.ratePerKg)}/kg" },
-        onSelected = onServiceSelected,
+        label = "Jenis Layanan / Paket",
+        placeholder = if (state.isLoadingPackages) "Memuat paket..." else "Pilih jenis layanan",
+        selectedText = state.selectedPackage?.name,
+        options = state.packages,
+        optionLabel = { pkg ->
+            val kgStr = if (pkg.pricePerKg != null && pkg.pricePerKg > 0) "${formatRupiah(pkg.pricePerKg.toLong())}/kg" else null
+            val clothesStr = if (pkg.pricePerClothes != null && pkg.pricePerClothes > 0) "${formatRupiah(pkg.pricePerClothes.toLong())}/helai" else null
+            val prices = listOfNotNull(kgStr, clothesStr).joinToString(" • ")
+            if (prices.isNotEmpty()) "${pkg.name} • $prices" else pkg.name
+        },
+        onSelected = onPackageSelected,
     )
 
+    // 3. Input Harga per Kg
     TwoColumnRow {
         TextInputField(
             label = "Berat Cucian (kg)",
@@ -452,25 +474,63 @@ private fun OrderForm(
             keyboardType = KeyboardType.Decimal,
             modifier = Modifier.weight(1f),
         )
-        // Tarif: view only, terisi otomatis dari layanan (nanti dari DB).
         TextInputField(
             label = "Tarif per Kg",
-            value = state.ratePerKg,
+            value = if (state.rateKg > 0) formatRupiah(state.rateKg) else "-",
             onValueChange = {},
-            placeholder = "Pilih layanan",
-            prefix = "Rp",
+            placeholder = "-",
             keyboardType = KeyboardType.Number,
             readOnly = true,
             modifier = Modifier.weight(1f),
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        state.options.forEach { option ->
-            OptionRow(option = option, onCheckedChange = { onOptionToggle(option.id, it) })
-        }
+    // 4. Input Harga per Helai (Satuan) - Hanya bisa diisi jika Pakaian Putih dicentang
+    TwoColumnRow {
+        TextInputField(
+            label = "Jumlah Pakaian (helai)",
+            value = if (state.isWhiteClothes) state.clothesAmount else "",
+            onValueChange = onClothesAmountChange,
+            placeholder = if (state.isWhiteClothes) "0" else "Centang pakaian putih",
+            keyboardType = KeyboardType.Number,
+            enabled = state.isWhiteClothes,
+            modifier = Modifier.weight(1f),
+        )
+        TextInputField(
+            label = "Tarif per Helai",
+            value = if (state.isWhiteClothes && state.rateClothes > 0) formatRupiah(state.rateClothes) else "-",
+            onValueChange = {},
+            placeholder = "-",
+            keyboardType = KeyboardType.Number,
+            readOnly = true,
+            enabled = state.isWhiteClothes,
+            modifier = Modifier.weight(1f),
+        )
     }
 
+    // 5. Opsi Tambahan (Pakaian Putih, Bayar Sekarang, Layanan Antar)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OptionRow(
+            label = "Pakaian Putih",
+            description = "Pemisahan cucian khusus pakaian putih",
+            checked = state.isWhiteClothes,
+            onCheckedChange = onWhiteClothesToggle,
+        )
+        OptionRow(
+            label = "Bayar Sekarang",
+            description = "Tandai pesanan lunas saat dibuat",
+            checked = state.isBayarSekarang,
+            onCheckedChange = onBayarSekarangToggle,
+        )
+        OptionRow(
+            label = "Layanan antar",
+            description = "Tambahan biaya berdasarkan jarak",
+            checked = state.isDelivery,
+            onCheckedChange = onDeliveryToggle,
+        )
+    }
+
+    // 6. Metode Pembayaran
     SelectField(
         label = "Metode Pembayaran",
         placeholder = "Pilih metode pembayaran",
@@ -480,7 +540,14 @@ private fun OrderForm(
         onSelected = onPaymentSelected,
     )
 
-    TotalSummary(weight = state.weightValue, rate = state.rateValue, total = state.total)
+    // 7. Ringkasan Total
+    TotalSummary(
+        weight = state.weightValue,
+        rateKg = state.rateKg,
+        clothes = state.clothesAmountValue,
+        rateClothes = state.rateClothes,
+        total = state.total,
+    )
 }
 
 @Composable
@@ -492,80 +559,7 @@ private fun TwoColumnRow(content: @Composable RowScope.() -> Unit) {
     )
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Pelanggan: kolom cari + saran                                             */
-/* -------------------------------------------------------------------------- */
 
-@Composable
-private fun CustomerSection(
-    query: String,
-    suggestions: List<String>,
-    selectedCustomer: String?,
-    onQueryChange: (String) -> Unit,
-    onSelected: (String) -> Unit,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val shown = suggestions.take(5)
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel("Nama Pelanggan")
-
-        BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            textStyle = InputTextStyle,
-            cursorBrush = SolidColor(AddOrderColors.Primary),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { focused = it.isFocused },
-            decorationBox = { inner ->
-                FieldContainer(focused = focused) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = AddOrderColors.Muted,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) Placeholder("Cari atau pilih pelanggan") // ASUMSI
-                        inner()
-                    }
-                    if (selectedCustomer != null) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = "Pelanggan dipilih",
-                            tint = AddOrderColors.Primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            },
-        )
-
-        if (shown.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(FieldShape)
-                    .background(AddOrderColors.Surface)
-                    .border(1.dp, AddOrderColors.Border, FieldShape),
-            ) {
-                shown.forEachIndexed { index, name ->
-                    Text(
-                        text = name,
-                        style = InputTextStyle,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button) { onSelected(name) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                    if (index != shown.lastIndex) Divider()
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun Divider() {
@@ -578,7 +572,7 @@ private fun Divider() {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Komponen field (label 19dp + gap 6 + input 48)                            */
+/*  Komponen field                                                            */
 /* -------------------------------------------------------------------------- */
 
 @Composable
@@ -596,10 +590,10 @@ private fun Placeholder(text: String) {
     )
 }
 
-/** Kotak input: tinggi 48, radius 12, border 1dp, padding horizontal 16. */
 @Composable
 private fun FieldContainer(
     focused: Boolean = false,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -607,7 +601,7 @@ private fun FieldContainer(
             .fillMaxWidth()
             .height(48.dp)
             .clip(FieldShape)
-            .background(AddOrderColors.Surface)
+            .background(if (enabled) AddOrderColors.Surface else Color(0xFFF1F5F9))
             .border(
                 width = if (focused) 1.5.dp else 1.dp,
                 color = if (focused) AddOrderColors.Primary else AddOrderColors.Border,
@@ -620,7 +614,6 @@ private fun FieldContainer(
     )
 }
 
-/** Teks terpilih, atau placeholder bila kosong. */
 @Composable
 private fun RowScope.ValueOrPlaceholder(value: String?, placeholder: String) {
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -647,16 +640,20 @@ private fun TextInputField(
     modifier: Modifier = Modifier,
     prefix: String? = null,
     readOnly: Boolean = false,
+    enabled: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = modifier.alpha(if (enabled) 1f else 0.6f),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         FieldLabel(label)
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            readOnly = readOnly,
-            enabled = !readOnly, // view only: tidak bisa fokus, keyboard tidak muncul
+            readOnly = readOnly || !enabled,
+            enabled = enabled && !readOnly,
             singleLine = true,
             textStyle = InputTextStyle,
             cursorBrush = SolidColor(AddOrderColors.Primary),
@@ -665,7 +662,10 @@ private fun TextInputField(
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
-                FieldContainer(focused = focused && !readOnly) {
+                FieldContainer(
+                    focused = focused && enabled && !readOnly,
+                    enabled = enabled
+                ) {
                     if (prefix != null) {
                         Text(text = prefix, style = inter(14.sp, FontWeight.Medium, AddOrderColors.Muted))
                     }
@@ -680,29 +680,109 @@ private fun TextInputField(
 }
 
 @Composable
-private fun DateField(
-    label: String,
-    value: String,
-    onClick: () -> Unit,
+private fun CustomerSearchField(
+    query: String,
+    selectedCustomer: CustomerResponse?,
+    customers: List<CustomerResponse>,
+    onQueryChange: (String) -> Unit,
+    onSelected: (CustomerResponse) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel(label)
-        Box(Modifier.clickable(role = Role.Button, onClick = onClick)) {
-            FieldContainer {
-                ValueOrPlaceholder(value, "Pilih tanggal") // ASUMSI
-                Icon(
-                    imageVector = Icons.Outlined.CalendarToday,
-                    contentDescription = null,
-                    tint = AddOrderColors.Muted,
-                    modifier = Modifier.size(18.dp),
+    var focused by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+    var fieldWidthPx by remember { mutableIntStateOf(0) }
+    val fieldWidth: Dp = with(LocalDensity.current) { fieldWidthPx.toDp() }
+
+    val filteredCustomers = remember(customers, query) {
+        if (query.isBlank()) {
+            customers
+        } else {
+            customers.filter {
+                it.name.contains(query, ignoreCase = true) ||
+                (!it.phone.isNullOrBlank() && it.phone.contains(query))
+            }
+        }
+    }
+
+    val showDropdown = expanded && filteredCustomers.isNotEmpty() && selectedCustomer == null
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel("Nama Pelanggan")
+        Box {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { fieldWidthPx = it.width }
+            ) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = {
+                        onQueryChange(it)
+                        expanded = true
+                    },
+                    singleLine = true,
+                    textStyle = InputTextStyle,
+                    cursorBrush = SolidColor(AddOrderColors.Primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            if (it.isFocused && selectedCustomer == null) {
+                                expanded = true
+                            }
+                        },
+                    decorationBox = { inner ->
+                        FieldContainer(focused = focused) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = null,
+                                tint = AddOrderColors.Muted,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) Placeholder("Cari atau ketik nama pelanggan")
+                                inner()
+                            }
+                            if (selectedCustomer != null) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "Pelanggan dipilih",
+                                    tint = AddOrderColors.Primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    },
                 )
+            }
+
+            DropdownMenu(
+                expanded = showDropdown,
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = false),
+                modifier = Modifier
+                    .width(fieldWidth)
+                    .background(AddOrderColors.Surface),
+            ) {
+                filteredCustomers.forEach { customer ->
+                    val label = if (!customer.phone.isNullOrBlank()) {
+                        "${customer.name} • ${customer.phone}"
+                    } else {
+                        customer.name
+                    }
+                    DropdownMenuItem(
+                        text = { Text(text = label, style = InputTextStyle) },
+                        onClick = {
+                            onSelected(customer)
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
     }
 }
 
-/** Dropdown: kolom tampilan + DropdownMenu selebar kolom. */
 @Composable
 private fun <T> SelectField(
     label: String,
@@ -762,16 +842,21 @@ private fun <T> SelectField(
 /* -------------------------------------------------------------------------- */
 
 @Composable
-private fun OptionRow(option: OrderOption, onCheckedChange: (Boolean) -> Unit) {
+private fun OptionRow(
+    label: String,
+    description: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
     val boxShape = RoundedCornerShape(6.dp)
-    val boxColor = if (option.checked) AddOrderColors.Primary else AddOrderColors.Surface
-    val borderColor = if (option.checked) AddOrderColors.Primary else AddOrderColors.Border
+    val boxColor = if (checked) AddOrderColors.Primary else AddOrderColors.Surface
+    val borderColor = if (checked) AddOrderColors.Primary else AddOrderColors.Border
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(
-                value = option.checked,
+                value = checked,
                 role = Role.Checkbox,
                 onValueChange = onCheckedChange,
             ),
@@ -786,7 +871,7 @@ private fun OptionRow(option: OrderOption, onCheckedChange: (Boolean) -> Unit) {
                 .border(1.dp, borderColor, boxShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (option.checked) {
+            if (checked) {
                 Icon(
                     imageVector = Icons.Outlined.Check,
                     contentDescription = null,
@@ -797,8 +882,8 @@ private fun OptionRow(option: OrderOption, onCheckedChange: (Boolean) -> Unit) {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = option.label, style = inter(14.sp, FontWeight.Medium))
-            option.description?.let {
+            Text(text = label, style = inter(14.sp, FontWeight.Medium))
+            description?.let {
                 Text(text = it, style = inter(12.sp, color = AddOrderColors.Muted))
             }
         }
@@ -810,13 +895,27 @@ private fun OptionRow(option: OrderOption, onCheckedChange: (Boolean) -> Unit) {
 /* -------------------------------------------------------------------------- */
 
 @Composable
-private fun TotalSummary(weight: Double?, rate: Long?, total: Long) {
-    val breakdown = if (weight != null && weight > 0.0 && rate != null && rate > 0L) {
+private fun TotalSummary(
+    weight: Double?,
+    rateKg: Long,
+    clothes: Int?,
+    rateClothes: Long,
+    total: Long
+) {
+    val parts = mutableListOf<String>()
+    if (weight != null && weight > 0.0 && rateKg > 0L) {
         val weightText = if (weight % 1.0 == 0.0) weight.toLong().toString()
         else weight.toString().replace('.', ',')
-        "$weightText kg × ${formatRupiah(rate)}"
+        parts.add("$weightText kg × ${formatRupiah(rateKg)}")
+    }
+    if (clothes != null && clothes > 0 && rateClothes > 0L) {
+        parts.add("$clothes helai × ${formatRupiah(rateClothes)}")
+    }
+
+    val breakdown = if (parts.isNotEmpty()) {
+        parts.joinToString(" + ")
     } else {
-        "Isi berat dan tarif untuk melihat total"
+        "Isi berat atau jumlah pakaian untuk melihat total"
     }
 
     Column(
@@ -828,15 +927,20 @@ private fun TotalSummary(weight: Double?, rate: Long?, total: Long) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(text = "Total Biaya", style = inter(12.sp, FontWeight.Medium, AddOrderColors.Muted)) // ASUMSI
+        Text(text = "Total Biaya", style = inter(12.sp, FontWeight.Medium, AddOrderColors.Muted))
         Text(text = formatRupiah(total), style = inter(22.sp, FontWeight.Bold, AddOrderColors.Primary))
         Text(text = breakdown, style = inter(12.sp, color = AddOrderColors.Muted))
     }
 }
 
-/** Tombol simpan: tinggi 48, radius 12. Nonaktif (alpha 50%) sampai data lengkap. */
+/** Tombol simpan */
 @Composable
-private fun SaveButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SaveButton(
+    text: String,
+    enabled: Boolean,
+    isLoading: Boolean = false,
+    onClick: () -> Unit
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -847,12 +951,25 @@ private fun SaveButton(text: String, enabled: Boolean, onClick: () -> Unit) {
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, style = inter(16.sp, FontWeight.SemiBold, AddOrderColors.OnPrimary))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    color = AddOrderColors.OnPrimary,
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text = text, style = inter(16.sp, FontWeight.SemiBold, AddOrderColors.OnPrimary))
+        }
     }
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Dialog konfirmasi keluar (ASUMSI: teks)                                   */
+/*  Dialog konfirmasi keluar                                                  */
 /* -------------------------------------------------------------------------- */
 
 @Composable
@@ -933,18 +1050,114 @@ private fun DialogButton(
     }
 }
 
+@Composable
+private fun CashConfirmationDialog(
+    customerName: String,
+    packageName: String,
+    weight: String?,
+    clothesAmount: String?,
+    totalAmount: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { dialogWindow?.setDimAmount(0.4f) }
+
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = AddOrderLayout.DialogMaxWidth)
+                .fillMaxWidth()
+                .clip(CardShape)
+                .background(AddOrderColors.Surface)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "Konfirmasi Pesanan Tunai",
+                    textAlign = TextAlign.Center,
+                    style = inter(18.sp, FontWeight.SemiBold),
+                )
+                Text(
+                    text = "Periksa kembali rincian pesanan tunai sebelum menyimpan.",
+                    textAlign = TextAlign.Center,
+                    style = inter(13.sp, color = AddOrderColors.Muted, lineHeight = 18.sp),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AddOrderColors.Background)
+                    .border(1.dp, AddOrderColors.Border, RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DialogInfoRow("Pelanggan", customerName)
+                DialogInfoRow("Layanan", packageName)
+                if (!weight.isNullOrBlank()) {
+                    DialogInfoRow("Berat", weight)
+                }
+                if (!clothesAmount.isNullOrBlank()) {
+                    DialogInfoRow("Helai", clothesAmount)
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(AddOrderColors.Border)
+                )
+                DialogInfoRow("Total Tagihan", totalAmount, isBold = true)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DialogButton("Batal", primary = false, onClick = onDismiss, modifier = Modifier.weight(1f))
+                DialogButton("Konfirmasi", primary = true, onClick = onConfirm, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogInfoRow(label: String, value: String, isBold: Boolean = false) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = inter(13.sp, if (isBold) FontWeight.SemiBold else FontWeight.Normal, AddOrderColors.Muted)
+        )
+        Text(
+            text = value,
+            textAlign = TextAlign.End,
+            style = inter(
+                13.sp,
+                if (isBold) FontWeight.Bold else FontWeight.Medium,
+                if (isBold) AddOrderColors.Primary else AddOrderColors.Text
+            )
+        )
+    }
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Preview                                                                   */
 /* -------------------------------------------------------------------------- */
 
 @Preview(name = "Phone 393x852", widthDp = 393, heightDp = 852, showBackground = true)
 @Composable
-private fun AddOrderPhonePreview() = AddOrderRoute()
-
-@Preview(name = "Small phone 320x568", widthDp = 320, heightDp = 568, showBackground = true)
-@Composable
-private fun AddOrderSmallPreview() = AddOrderRoute()
-
-@Preview(name = "Tablet 800x1280", widthDp = 800, heightDp = 1280, showBackground = true)
-@Composable
-private fun AddOrderTabletPreview() = AddOrderRoute()
+private fun AddOrderPhonePreview() = AddOrderScreenContent()

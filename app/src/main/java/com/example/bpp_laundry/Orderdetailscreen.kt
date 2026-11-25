@@ -1,42 +1,49 @@
 package com.example.bpp_laundry
 
-
-
-import android.annotation.SuppressLint
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -48,42 +55,49 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.bpp_laundry.dashboard.*
+import com.example.bpp_laundry.dashboard.OrderStatus
+import com.example.bpp_laundry.data.model.OrderCheckpointResponse
+import com.example.bpp_laundry.data.model.OrderItemResponse
+import com.example.bpp_laundry.data.model.OrderResponse
+import com.example.bpp_laundry.data.model.UpdateOrderRequest
+import com.example.bpp_laundry.data.repository.OrderRepository
+import com.example.bpp_laundry.ui.layout.AppMainLayout
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /* -------------------------------------------------------------------------- */
-/*  CATATAN PENTING                                                           */
-/*  Metadata Figma halaman ini PARSIAL: hanya nama & telepon pelanggan yang   */
-/*  diketahui. Nilai pesanan lain, warna, dan tipografi bernilai null dan di  */
-/*  sini adalah ASUMSI yang mengikuti palet & gaya halaman Dashboard / Daftar */
-/*  Pesanan. Teks yang diasumsikan ditandai komentar "ASUMSI".                */
+/*  Design Tokens                                                             */
 /* -------------------------------------------------------------------------- */
 
 private object DetailColors {
     val Primary = Color(0xFF0F766E)
     val OnPrimary = Color.White
     val PrimaryTint = Color(0xFFCCFBF1)
-    val Background = Color(0xFFF8FAFC)   // ASUMSI: background frame null
+    val Background = Color(0xFFF8FAFC)
     val Surface = Color.White
     val Border = Color(0xFFE2E8F0)
     val Muted = Color(0xFF64748B)
     val Text = Color(0xFF0F172A)
 }
 
-/**
- * Font Inter. Tambahkan file font ke res/font lalu ganti, contoh:
- * FontFamily(Font(R.font.inter_regular), Font(R.font.inter_medium, FontWeight.Medium), ...)
- */
 private val Inter: FontFamily = FontFamily.Default
-
 private val CardShape = RoundedCornerShape(16.dp)
 private val ButtonShape = RoundedCornerShape(12.dp)
-private val ContentMaxWidth = 560.dp   // batas lebar di tablet
+private val ContentMaxWidth = 560.dp
 
 /* -------------------------------------------------------------------------- */
 /*  Model UI                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** ASUMSI: nilai badge pembayaran null (lebar 106dp di desain cocok dengan "Belum Lunas"). */
+data class CheckpointStep(
+    val id: Int,
+    val name: String,
+    val orderStatus: OrderStatus,
+)
+
 enum class PaymentStatus(val label: String, val background: Color, val content: Color) {
     Lunas("Lunas", Color(0xFFDCFCE7), Color(0xFF15803D)),
     BelumLunas("Belum Lunas", Color(0xFFFEF3C7), Color(0xFFB45309)),
@@ -91,166 +105,773 @@ enum class PaymentStatus(val label: String, val background: Color, val content: 
 
 data class SummaryRow(val label: String, val value: String)
 
-data class OrderDetailUiState(
-    val orderId: String = "LF-0250",
-    val status: OrderStatus = OrderStatus.Dicuci,
-    val service: String = "Cuci + Setrika  •  4,0 kg",
-    val receivedDate: String = "8 Nov 2026",
-    val estimateDate: String = "10 Nov 2026",
-    val customerName: String = "Andi Pratama",
-    val customerPhone: String = "0852-7766-3300",
-    val paymentStatus: PaymentStatus = PaymentStatus.BelumLunas,
-    val summaryRows: List<SummaryRow> = listOf(
-        SummaryRow("Cuci + Setrika (4,0 kg × Rp 8.000)", "Rp 32.000"),
-        SummaryRow("Biaya antar jemput", "Rp 0"),
-    ),
-    val total: String = "Rp 32.000",
-    /** Keterangan waktu tiap tahap yang sudah dilalui (opsional). */
-    val stepTimes: Map<OrderStatus, String> = mapOf(
-        OrderStatus.Diterima to "8 Nov 2026, 09.15",
-        OrderStatus.Dicuci to "9 Nov 2026, 08.30",
-    ),
-)
-
 /* -------------------------------------------------------------------------- */
-/*  Screen                                                                    */
+/*  Screen Utama                                                              */
 /* -------------------------------------------------------------------------- */
 
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun OrderDetailScreen(
-    state: OrderDetailUiState = OrderDetailUiState(),
-    onBackClick: () -> Unit = {},          // -> 02 - Daftar Pesanan (1:2614, asumsi)
-    onChangeStatusClick: () -> Unit = {},
-    onSaveClick: () -> Unit = {},
+    orderId: Int? = null,
+    orderCode: String? = null,
+    onBackClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
+    onNavigateToQrPayment: (amount: Long, packageType: String, weight: String, clothes: String, customerName: String) -> Unit = { _, _, _, _, _ -> },
 ) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DetailColors.Background)
-            .statusBarsPadding(),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = ContentMaxWidth)
-                    .fillMaxSize(),
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember { OrderRepository() }
+    val rupiahFormatter = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID")) }
+
+    var isLoading by remember { mutableStateOf(true) }
+    var orderData by remember { mutableStateOf<OrderResponse?>(null) }
+    var orderItems by remember { mutableStateOf<List<OrderItemResponse>>(emptyList()) }
+    var checkpointsList by remember { mutableStateOf<List<OrderCheckpointResponse>>(emptyList()) }
+    var currentCheckpointId by remember { mutableStateOf(2) }
+    var currentPaymentStatus by remember { mutableStateOf(PaymentStatus.BelumLunas) }
+
+    // Dialog & UI states
+    var showChangeStatusDialog by remember { mutableStateOf(false) }
+    var showPaymentMethodDialog by remember { mutableStateOf(false) }
+    var showCashConfirmationDialog by remember { mutableStateOf(false) }
+    var isUpdatingStatus by remember { mutableStateOf(false) }
+    var localQrPaymentData by remember { mutableStateOf<PaymentQrUiState?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
+
+    // Memuat data dari database
+    LaunchedEffect(orderId, orderCode) {
+        isLoading = true
+        try {
+            val orderRes = if (orderId != null) {
+                repository.getOrderById(orderId)
+            } else {
+                val allOrdersRes = repository.getOrders()
+                val list = allOrdersRes.getOrNull() ?: emptyList()
+                val found = if (!orderCode.isNullOrBlank()) {
+                    list.firstOrNull { it.orderCode == orderCode }
+                } else {
+                    list.firstOrNull()
+                }
+                if (found != null) Result.success(found) else Result.failure(Exception("Pesanan tidak ditemukan"))
+            }
+
+            val resolvedOrder = orderRes.getOrNull()
+            orderData = resolvedOrder
+
+            if (resolvedOrder != null) {
+                val targetId = resolvedOrder.id
+                val itemsRes = repository.getOrderItems(orderId = targetId)
+                val cpRes = repository.getOrderCheckpoints(orderId = targetId)
+
+                orderItems = itemsRes.getOrNull() ?: emptyList()
+                val cps = cpRes.getOrNull() ?: emptyList()
+                checkpointsList = cps
+
+                // Checkpoint aktif terbaru
+                val latestCp = cps.firstOrNull()
+                currentCheckpointId = latestCp?.checkpointId ?: 2
+
+                // Status pembayaran
+                currentPaymentStatus = if (resolvedOrder.paymentStatus?.equals("paid", ignoreCase = true) == true) {
+                    PaymentStatus.Lunas
+                } else {
+                    PaymentStatus.BelumLunas
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("OrderDetailScreen", "Error loading order: ${e.message}", e)
+        } finally {
+            isLoading = false
+        }
+    }
+
+    // Urutan proses pengerjaan sesuai permintaan:
+    // Diterima -> Diproses -> Siap Diambil -> Diantar (jika need delivery) -> Selesai
+    val allPossibleSteps = remember {
+        listOf(
+            CheckpointStep(2, "Diterima", OrderStatus.Diterima),
+            CheckpointStep(3, "Diproses", OrderStatus.Diproses),
+            CheckpointStep(4, "Siap Diambil", OrderStatus.Diambil),
+            CheckpointStep(6, "Diantar", OrderStatus.Diantar),
+            CheckpointStep(5, "Selesai", OrderStatus.Selesai),
+        )
+    }
+
+    val isNeedDelivery = orderData?.isDeliveryNeeded ?: false
+    val displaySteps = remember(isNeedDelivery) {
+        if (isNeedDelivery) {
+            allPossibleSteps
+        } else {
+            allPossibleSteps.filter { it.id != 6 }
+        }
+    }
+
+    // Hitung total harga
+    val totalPrice = remember(orderItems) {
+        orderItems.sumOf { item ->
+            val w = item.weightKg ?: 0.0
+            val pkgPrice = item.pricePerKg ?: 0.0
+            val c = item.clothesAmount ?: 0
+            val clothesPrice = item.pricePerClothes ?: 0.0
+            (w * pkgPrice) + (c * clothesPrice)
+        }
+    }
+
+    // Rincian pembayaran
+    val summaryRows = remember(orderItems, isNeedDelivery, totalPrice) {
+        val rows = mutableListOf<SummaryRow>()
+        orderItems.forEach { item ->
+            val pkgName = item.packageName ?: "Paket Laundry"
+            val w = item.weightKg ?: 0.0
+            val pkgPrice = item.pricePerKg ?: 0.0
+            if (w > 0) {
+                val weightStr = if (w % 1.0 == 0.0) String.format(Locale.getDefault(), "%.0f", w) else String.format(Locale.getDefault(), "%.1f", w)
+                val subtotal = (w * pkgPrice).toLong()
+                rows.add(SummaryRow("$pkgName ($weightStr kg × Rp ${rupiahFormatter.format(pkgPrice.toLong())})", "Rp ${rupiahFormatter.format(subtotal)}"))
+            } else if (pkgPrice > 0) {
+                rows.add(SummaryRow(pkgName, "Rp ${rupiahFormatter.format(pkgPrice.toLong())}"))
+            }
+
+            val c = item.clothesAmount ?: 0
+            val clothesPrice = item.pricePerClothes ?: 0.0
+            if (c > 0) {
+                val subtotal = (c * clothesPrice).toLong()
+                rows.add(SummaryRow("Pakaian Putih ($c helai × Rp ${rupiahFormatter.format(clothesPrice.toLong())})", "Rp ${rupiahFormatter.format(subtotal)}"))
+            }
+        }
+        if (isNeedDelivery) {
+            rows.add(SummaryRow("Biaya antar jemput", "Gratis"))
+        }
+        if (rows.isEmpty()) {
+            rows.add(SummaryRow("Layanan Laundry", "Rp ${rupiahFormatter.format(totalPrice.toLong())}"))
+        }
+        rows
+    }
+
+    // Keterangan layanan ringkas
+    val serviceSummary = remember(orderItems) {
+        val parts = mutableListOf<String>()
+        val firstItem = orderItems.firstOrNull()
+        if (firstItem != null) {
+            if (!firstItem.packageName.isNullOrBlank()) {
+                parts.add(firstItem.packageName)
+            }
+            val w = firstItem.weightKg
+            if (w != null && w > 0) {
+                val weightStr = if (w % 1.0 == 0.0) String.format(Locale.getDefault(), "%.0f", w) else String.format(Locale.getDefault(), "%.1f", w)
+                parts.add("$weightStr kg")
+            }
+            val c = firstItem.clothesAmount
+            if (c != null && c > 0) {
+                parts.add("$c helai")
+            }
+        }
+        if (parts.isNotEmpty()) parts.joinToString("  •  ") else "Layanan Laundry"
+    }
+
+    // Format tanggal diterima & estimasi
+    val (receivedDateStr, estimateDateStr) = remember(orderData) {
+        val rawReceived = orderData?.receivedAt
+        if (!rawReceived.isNullOrBlank()) {
+            try {
+                val parser = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                val parsed = parser.parse(rawReceived)
+                if (parsed != null) {
+                    val dateFmt = SimpleDateFormat("d MMM yyyy", Locale.forLanguageTag("id-ID"))
+                    val recStr = dateFmt.format(parsed)
+                    val estTime = Date(parsed.time + 2L * 24 * 3600 * 1000)
+                    val estStr = dateFmt.format(estTime)
+                    recStr to estStr
+                } else {
+                    rawReceived to "-"
+                }
+            } catch (_: Exception) {
+                rawReceived to "-"
+            }
+        } else {
+            "-" to "-"
+        }
+    }
+
+    val currentStatus = when (currentCheckpointId) {
+        2 -> OrderStatus.Diterima
+        3 -> OrderStatus.Diproses
+        4 -> OrderStatus.Diambil
+        5 -> OrderStatus.Selesai
+        6 -> OrderStatus.Diantar
+        else -> OrderStatus.Diterima
+    }
+
+    // Jika sedang dalam tampilan Settings
+    if (showSettings) {
+        SettingsScreen(
+            onBackClick = { showSettings = false }
+        )
+        return
+    }
+
+    // Jika sedang dalam tampilan QRIS
+    if (localQrPaymentData != null) {
+        PaymentQrScreen(
+            state = localQrPaymentData!!,
+            onBackClick = { localQrPaymentData = null },
+            onPaymentConfirmed = {
+                scope.launch {
+                    val targetOrderId = orderData?.id ?: orderId ?: 1
+                    val localCompletedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+                    repository.updateOrder(
+                        UpdateOrderRequest(
+                            id = targetOrderId,
+                            paymentStatus = "paid",
+                            completedAt = localCompletedAt
+                        )
+                    )
+                    repository.addOrderCheckpoint(
+                        orderId = targetOrderId,
+                        checkpointId = 5,
+                        userId = 3
+                    )
+                    currentCheckpointId = 5
+                    currentPaymentStatus = PaymentStatus.Lunas
+                    localQrPaymentData = null
+                    Toast.makeText(context, "Pembayaran QRIS Berhasil & Pesanan Selesai", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+        return
+    }
+
+    AppMainLayout(
+        horizontalPadding = 20.dp,
+        verticalPadding = 12.dp,
+        contentGap = 16.dp,
+        topBar = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // ----- Header (tinggi 56) -----
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(DetailColors.Surface)
+                        .border(1.dp, DetailColors.Border, CircleShape)
+                        .clickable(role = Role.Button, onClick = onBackClick),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(DetailColors.Surface)
-                            .border(1.dp, DetailColors.Border, CircleShape)
-                            .clickable(role = Role.Button, onClick = onBackClick),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Kembali",
-                            tint = DetailColors.Text,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    // ASUMSI: judul header null di metadata.
-                    Text(
-                        text = "Detail Pesanan",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 24.sp,
-                            color = DetailColors.Text,
-                        ),
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Kembali",
+                        tint = DetailColors.Text,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-
-                // ----- Konten (scroll) -----
-                Column(
+                Text(
+                    text = "Detail Pesanan",
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp,
+                        color = DetailColors.Text,
+                    ),
+                )
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(DetailColors.Surface)
+                        .border(1.dp, DetailColors.Border, CircleShape)
+                        .clickable(role = Role.Button, onClick = {
+                            showSettings = true
+                            onSettingsClick()
+                        }),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    OrderInfoCard(state)
-
-                    // Rincian pembayaran: judul + badge, lalu kartu ringkasan
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "Rincian Pembayaran",
-                            modifier = Modifier.weight(1f),
-                            style = TextStyle(
-                                fontFamily = Inter,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 18.sp,
-                                color = DetailColors.Text,
-                            ),
-                        )
-                        PillBadge(
-                            text = state.paymentStatus.label,
-                            background = state.paymentStatus.background,
-                            content = state.paymentStatus.content,
-                        )
-                    }
-                    PaymentSummaryCard(rows = state.summaryRows, total = state.total)
-
-                    ProgressCard(current = state.status, stepTimes = state.stepTimes)
-                }
-
-                // ----- Aksi (tinggi 48): Ubah Status + Simpan Pesanan -----
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(DetailColors.Background)
-                        .navigationBarsPadding()
-                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // ASUMSI: label tombol null; memakai nama layer.
-                    ActionButton(
-                        text = "Ubah Status",
-                        primary = false,
-                        onClick = onChangeStatusClick,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ActionButton(
-                        text = "Simpan Pesanan",
-                        primary = true,
-                        onClick = onSaveClick,
-                        modifier = Modifier.weight(1f),
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Pengaturan",
+                        tint = DetailColors.Text,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
-        }
+        },
+        content = {
+            if (isLoading && orderData == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = DetailColors.Primary)
+                }
+            } else {
+                OrderInfoCard(
+                    orderCode = orderData?.orderCode ?: "ORD-${orderData?.id ?: ""}",
+                    status = currentStatus,
+                    service = serviceSummary,
+                    receivedDate = receivedDateStr,
+                    estimateDate = estimateDateStr,
+                    customerName = orderData?.customerName ?: "Pelanggan",
+                    customerPhone = orderData?.customerPhone ?: "-",
+                )
+
+                // Rincian Pembayaran
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Rincian Pembayaran",
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(
+                            fontFamily = Inter,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 18.sp,
+                            color = DetailColors.Text,
+                        ),
+                    )
+                    PillBadge(
+                        text = currentPaymentStatus.label,
+                        background = currentPaymentStatus.background,
+                        content = currentPaymentStatus.content,
+                    )
+                }
+
+                PaymentSummaryCard(
+                    rows = summaryRows,
+                    total = "Rp ${rupiahFormatter.format(totalPrice.toLong())}",
+                )
+
+                if (currentPaymentStatus == PaymentStatus.BelumLunas) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(DetailColors.PrimaryTint)
+                            .clickable {
+                                val amountLong = totalPrice.toLong()
+                                val pkgName = orderItems.firstOrNull()?.packageName ?: "Layanan Laundry"
+                                val wText = orderItems.firstOrNull()?.weightKg?.let { "${it} kg" } ?: ""
+                                val cText = orderItems.firstOrNull()?.clothesAmount?.let { "${it} helai" } ?: ""
+                                val custName = orderData?.customerName ?: "Pelanggan"
+
+                                localQrPaymentData = PaymentQrUiState(
+                                    amount = "Rp ${rupiahFormatter.format(amountLong)}",
+                                    packageType = pkgName,
+                                    weight = wText.ifBlank { null },
+                                    clothesAmount = cText.ifBlank { null },
+                                    customerName = custName,
+                                    qrSeed = orderData?.orderCode ?: "QR-${orderData?.id ?: 1}",
+                                )
+                                onNavigateToQrPayment(amountLong, pkgName, wText, cText, custName)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.QrCode2,
+                                contentDescription = null,
+                                tint = DetailColors.Primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = "Bayar Sekarang via QRIS",
+                                style = TextStyle(
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = DetailColors.Primary,
+                                ),
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = DetailColors.Primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                // Progres Pengerjaan (Skip checkpoint dianggap selesai)
+                ProgressCard(
+                    currentCheckpointId = currentCheckpointId,
+                    steps = displaySteps,
+                )
+            }
+        },
+        bottomBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ActionButton(
+                    text = "Ubah Status",
+                    primary = false,
+                    onClick = { showChangeStatusDialog = true },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionButton(
+                    text = "Simpan Pesanan",
+                    primary = true,
+                    onClick = {
+                        Toast.makeText(context, "Pesanan tersimpan", Toast.LENGTH_SHORT).show()
+                        onBackClick()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+        bottomBarHeight = 68.dp,
+    )
+
+    // =========================================================================
+    // 1. Dialog Ubah Status (Hanya bisa ubah checkpoint lewat tombol ini)
+    // =========================================================================
+    if (showChangeStatusDialog) {
+        AlertDialog(
+            onDismissRequest = { showChangeStatusDialog = false },
+            title = {
+                Text(
+                    text = "Ubah Status Pesanan",
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = DetailColors.Text,
+                    ),
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Pilih tahapan baru untuk pesanan ini:",
+                        style = TextStyle(
+                            fontFamily = Inter,
+                            fontSize = 14.sp,
+                            color = DetailColors.Muted,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    displaySteps.forEach { step ->
+                        val isSelected = step.id == currentCheckpointId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) DetailColors.PrimaryTint else Color(0xFFF1F5F9))
+                                .clickable {
+                                    if (step.id == 5) {
+                                        // Selesai -> munculkan popup metode pembayaran
+                                        showChangeStatusDialog = false
+                                        showPaymentMethodDialog = true
+                                    } else {
+                                        // Checkpoint lain -> langsung ubah status di DB
+                                        scope.launch {
+                                            val targetOrderId = orderData?.id ?: orderId ?: 1
+                                            repository.addOrderCheckpoint(
+                                                orderId = targetOrderId,
+                                                checkpointId = step.id,
+                                                userId = 3,
+                                            )
+                                            currentCheckpointId = step.id
+                                            showChangeStatusDialog = false
+                                            Toast.makeText(context, "Status diubah ke ${step.name}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = step.name,
+                                style = TextStyle(
+                                    fontFamily = Inter,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontSize = 14.sp,
+                                    color = if (isSelected) DetailColors.Primary else DetailColors.Text,
+                                ),
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    tint = DetailColors.Primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showChangeStatusDialog = false }) {
+                    Text("Batal", color = DetailColors.Muted)
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = DetailColors.Surface,
+        )
+    }
+
+    // =========================================================================
+    // 2. Dialog Pilih Metode Pembayaran (Ketika Selesai Dipilih)
+    // =========================================================================
+    if (showPaymentMethodDialog) {
+        AlertDialog(
+            onDismissRequest = { showPaymentMethodDialog = false },
+            title = {
+                Text(
+                    text = "Pilih Metode Pembayaran",
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = DetailColors.Text,
+                    ),
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Pesanan selesai. Silakan pilih metode pembayaran:",
+                        style = TextStyle(
+                            fontFamily = Inter,
+                            fontSize = 14.sp,
+                            color = DetailColors.Muted,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // Opsi 1: Tunai
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF8FAFC))
+                            .border(1.dp, DetailColors.Border, RoundedCornerShape(12.dp))
+                            .clickable {
+                                showPaymentMethodDialog = false
+                                showCashConfirmationDialog = true
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(DetailColors.PrimaryTint),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Payments,
+                                contentDescription = null,
+                                tint = DetailColors.Primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Tunai",
+                                style = TextStyle(
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = DetailColors.Text,
+                                ),
+                            )
+                            Text(
+                                text = "Bayar langsung di kasir",
+                                style = TextStyle(
+                                    fontFamily = Inter,
+                                    fontSize = 12.sp,
+                                    color = DetailColors.Muted,
+                                ),
+                            )
+                        }
+                    }
+
+                    // Opsi 2: QRIS
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF8FAFC))
+                            .border(1.dp, DetailColors.Border, RoundedCornerShape(12.dp))
+                            .clickable {
+                                showPaymentMethodDialog = false
+                                val amountLong = totalPrice.toLong()
+                                val pkgName = orderItems.firstOrNull()?.packageName ?: "Layanan Laundry"
+                                val wText = orderItems.firstOrNull()?.weightKg?.let { "${it} kg" } ?: ""
+                                val cText = orderItems.firstOrNull()?.clothesAmount?.let { "${it} helai" } ?: ""
+                                val custName = orderData?.customerName ?: "Pelanggan"
+
+                                localQrPaymentData = PaymentQrUiState(
+                                    amount = "Rp ${rupiahFormatter.format(amountLong)}",
+                                    packageType = pkgName,
+                                    weight = wText.ifBlank { null },
+                                    clothesAmount = cText.ifBlank { null },
+                                    customerName = custName,
+                                    qrSeed = orderData?.orderCode ?: "QR-${orderData?.id ?: 1}",
+                                )
+                                onNavigateToQrPayment(amountLong, pkgName, wText, cText, custName)
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(DetailColors.PrimaryTint),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.QrCode2,
+                                contentDescription = null,
+                                tint = DetailColors.Primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "QRIS (QR Code)",
+                                style = TextStyle(
+                                    fontFamily = Inter,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = DetailColors.Text,
+                                ),
+                            )
+                            Text(
+                                text = "Pindai kode QR untuk pembayaran",
+                                style = TextStyle(
+                                    fontFamily = Inter,
+                                    fontSize = 12.sp,
+                                    color = DetailColors.Muted,
+                                ),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showPaymentMethodDialog = false }) {
+                    Text("Batal", color = DetailColors.Muted)
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = DetailColors.Surface,
+        )
+    }
+
+    // =========================================================================
+    // 3. Dialog Konfirmasi Pembayaran Tunai
+    // =========================================================================
+    if (showCashConfirmationDialog) {
+        AlertDialog(
+            onDismissRequest = { showCashConfirmationDialog = false },
+            title = {
+                Text(
+                    text = "Konfirmasi Pembayaran Tunai",
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = DetailColors.Text,
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    text = "Pastikan uang tunai sebesar Rp ${rupiahFormatter.format(totalPrice.toLong())} telah diterima dari pelanggan ${orderData?.customerName ?: ""}.",
+                    style = TextStyle(
+                        fontFamily = Inter,
+                        fontSize = 14.sp,
+                        color = DetailColors.Text,
+                    ),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            val targetOrderId = orderData?.id ?: orderId ?: 1
+                            val localCompletedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+                            repository.updateOrder(
+                                UpdateOrderRequest(
+                                    id = targetOrderId,
+                                    paymentStatus = "paid",
+                                    completedAt = localCompletedAt,
+                                ),
+                            )
+                            repository.addOrderCheckpoint(
+                                orderId = targetOrderId,
+                                checkpointId = 5,
+                                userId = 3,
+                            )
+                            currentCheckpointId = 5
+                            currentPaymentStatus = PaymentStatus.Lunas
+                            showCashConfirmationDialog = false
+                            Toast.makeText(context, "Pesanan diselesaikan (Pembayaran Tunai)", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DetailColors.Primary),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text("Konfirmasi & Selesaikan", color = DetailColors.OnPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCashConfirmationDialog = false }) {
+                    Text("Batal", color = DetailColors.Muted)
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = DetailColors.Surface,
+        )
     }
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Info pesanan: ID, badge status, layanan, tanggal, pelanggan               */
-/*  Tata letak di dalam kartu adalah perkiraan (metadata hanya daftar elemen).*/
+/*  Kartu Info Pesanan                                                        */
 /* -------------------------------------------------------------------------- */
 
 @Composable
-private fun OrderInfoCard(state: OrderDetailUiState) {
+private fun OrderInfoCard(
+    orderCode: String,
+    status: OrderStatus,
+    service: String,
+    receivedDate: String,
+    estimateDate: String,
+    customerName: String,
+    customerPhone: String,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -266,7 +887,7 @@ private fun OrderInfoCard(state: OrderDetailUiState) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = state.orderId,
+                text = orderCode,
                 modifier = Modifier.weight(1f),
                 style = TextStyle(
                     fontFamily = Inter,
@@ -276,16 +897,16 @@ private fun OrderInfoCard(state: OrderDetailUiState) {
                 ),
             )
             PillBadge(
-                text = state.status.label,
-                background = state.status.background,
-                content = state.status.content,
+                text = status.label,
+                background = status.background,
+                content = status.content,
                 showDot = true,
             )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = state.service,
+                text = service,
                 style = TextStyle(
                     fontFamily = Inter,
                     fontWeight = FontWeight.Medium,
@@ -293,9 +914,8 @@ private fun OrderInfoCard(state: OrderDetailUiState) {
                     color = DetailColors.Text,
                 ),
             )
-            // ASUMSI: format tanggal; nilai null di metadata.
             Text(
-                text = "Diterima ${state.receivedDate}  •  Estimasi ${state.estimateDate}",
+                text = "Diterima $receivedDate  •  Estimasi $estimateDate",
                 style = TextStyle(
                     fontFamily = Inter,
                     fontWeight = FontWeight.Normal,
@@ -312,7 +932,7 @@ private fun OrderInfoCard(state: OrderDetailUiState) {
                 .background(DetailColors.Border),
         )
 
-        // Pelanggan: avatar 40dp (inisial), nama, telepon
+        // Pelanggan
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -325,7 +945,7 @@ private fun OrderInfoCard(state: OrderDetailUiState) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = initialsOf(state.customerName),
+                    text = initialsOf(customerName),
                     style = TextStyle(
                         fontFamily = Inter,
                         fontWeight = FontWeight.SemiBold,
@@ -336,7 +956,7 @@ private fun OrderInfoCard(state: OrderDetailUiState) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = state.customerName,
+                    text = customerName,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
@@ -347,7 +967,7 @@ private fun OrderInfoCard(state: OrderDetailUiState) {
                     ),
                 )
                 Text(
-                    text = state.customerPhone,
+                    text = customerPhone,
                     style = TextStyle(
                         fontFamily = Inter,
                         fontWeight = FontWeight.Normal,
@@ -366,7 +986,6 @@ private fun initialsOf(name: String): String =
         .take(2)
         .joinToString("") { it.first().uppercase() }
 
-/** Badge pil: radius 12, padding 10x4 (tinggi sekitar 23dp seperti di desain). */
 @Composable
 private fun PillBadge(
     text: String,
@@ -404,7 +1023,7 @@ private fun PillBadge(
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Ringkasan pembayaran: baris rincian, divider, total                       */
+/*  Ringkasan Pembayaran                                                      */
 /* -------------------------------------------------------------------------- */
 
 @Composable
@@ -480,20 +1099,18 @@ private fun PaymentSummaryCard(rows: List<SummaryRow>, total: String) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Progres pengerjaan: 5 tahap vertikal                                      */
-/*  Diterima -> Dicuci -> Disetrika -> Siap Diambil -> Selesai                */
-/*  Sudah dilalui: lingkaran teal + centang. Saat ini: cincin teal + titik.   */
-/*  Belum: cincin abu-abu. Tahap saat ini di desain null (ASUMSI: mengikuti   */
-/*  status pesanan).                                                          */
+/*  Progres Pengerjaan                                                        */
+/*  Diterima -> Diproses -> Siap Diambil -> Diantar (jika ada) -> Selesai     */
+/*  Skip checkpoint dianggap telah diselesaikan                               */
 /* -------------------------------------------------------------------------- */
 
 @Composable
 private fun ProgressCard(
-    current: OrderStatus,
-    stepTimes: Map<OrderStatus, String>,
+    currentCheckpointId: Int,
+    steps: List<CheckpointStep>,
+    stepTimes: Map<Int, String> = emptyMap(),
 ) {
-    val steps = OrderStatus.entries
-    val currentIndex = steps.indexOf(current)
+    val currentIndex = steps.indexOfFirst { it.id == currentCheckpointId }
 
     Column(
         modifier = Modifier
@@ -516,12 +1133,23 @@ private fun ProgressCard(
 
         Column(
             modifier = Modifier.semantics {
-                contentDescription = "Progres pengerjaan, tahap saat ini: ${current.label}"
+                val currentName = steps.firstOrNull { it.id == currentCheckpointId }?.name ?: "Diterima"
+                contentDescription = "Progres pengerjaan, tahap saat ini: $currentName"
             },
         ) {
             steps.forEachIndexed { index, step ->
-                val isDone = index < currentIndex
-                val isCurrent = index == currentIndex
+                val isDone = if (currentCheckpointId == 5) {
+                    true
+                } else if (currentIndex >= 0) {
+                    index < currentIndex
+                } else {
+                    false
+                }
+                val isCurrent = if (currentCheckpointId == 5) {
+                    index == steps.lastIndex
+                } else {
+                    index == currentIndex
+                }
                 val isLast = index == steps.lastIndex
 
                 Row(
@@ -530,7 +1158,7 @@ private fun ProgressCard(
                         .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Penanda + garis penghubung
+                    // Penanda + garis vertikal
                     Column(
                         modifier = Modifier
                             .width(24.dp)
@@ -548,7 +1176,7 @@ private fun ProgressCard(
                         }
                     }
 
-                    // Label + keterangan waktu
+                    // Label nama tahap
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -556,16 +1184,16 @@ private fun ProgressCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = step.label,
+                            text = step.name,
                             style = TextStyle(
                                 fontFamily = Inter,
                                 fontWeight = if (isDone || isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                                 fontSize = 14.sp,
-                                lineHeight = 24.sp, // sejajar dengan penanda 24dp
+                                lineHeight = 24.sp,
                                 color = if (isDone || isCurrent) DetailColors.Text else DetailColors.Muted,
                             ),
                         )
-                        val time = stepTimes[step]
+                        val time = stepTimes[step.id]
                         if (time != null && (isDone || isCurrent)) {
                             Text(
                                 text = time,
@@ -620,10 +1248,6 @@ private fun StepMarker(done: Boolean, current: Boolean) {
     }
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Tombol aksi: tinggi 48, radius 12, lebar dibagi rata (172 / 169 di desain)*/
-/* -------------------------------------------------------------------------- */
-
 @Composable
 private fun ActionButton(
     text: String,
@@ -663,11 +1287,3 @@ private fun ActionButton(
 @Preview(name = "Phone 393x852", widthDp = 393, heightDp = 852, showBackground = true)
 @Composable
 private fun OrderDetailPhonePreview() = OrderDetailScreen()
-
-@Preview(name = "Small phone 320x568", widthDp = 320, heightDp = 568, showBackground = true)
-@Composable
-private fun OrderDetailSmallPreview() = OrderDetailScreen()
-
-@Preview(name = "Tablet 800x1280", widthDp = 800, heightDp = 1280, showBackground = true)
-@Composable
-private fun OrderDetailTabletPreview() = OrderDetailScreen()

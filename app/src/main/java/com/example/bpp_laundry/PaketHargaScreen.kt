@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -51,6 +51,7 @@ import java.util.Locale
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.geometry.Offset
 import android.widget.Toast
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bpp_laundry.paketharga.PaketHargaViewModel
@@ -97,7 +98,8 @@ private enum class PkgIcon(val icon: ImageVector) {
 private data class ServicePackage(
     val id: Int,
     val name: String,
-    val pricePerKg: Int,
+    val pricePerKg: Int? = null,
+    val pricePerClothes: Int? = null,
     val days: Int,
     val icon: PkgIcon,
     val checkPoints: List<PkgCheckPoint>,
@@ -133,7 +135,16 @@ class PaketHargaActivity : ComponentActivity() {
 }
 
 @Composable
+fun PaketHargaScreen(
+    onBack: () -> Unit = {},
+    viewModel: PaketHargaViewModel = viewModel()
+) {
+    PaketHargaFeature(onBack = onBack, viewModel = viewModel)
+}
+
+@Composable
 fun PaketHargaFeature(
+    onBack: () -> Unit = {},
     viewModel: PaketHargaViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -158,6 +169,7 @@ fun PaketHargaFeature(
                     id = pkg.id,
                     name = pkg.name,
                     pricePerKg = pkg.pricePerKg,
+                    pricePerClothes = pkg.pricePerClothes,
                     days = pkg.days,
                     icon = PkgIcon.SHIRT,
                     checkPoints = pkg.checkPoints.map { PkgCheckPoint(it.id, it.name, it.colorName, it.color) }
@@ -191,7 +203,7 @@ fun PaketHargaFeature(
         PkgScreen.List -> PackageListScreen(
             items = packages,
             isLoading = isLoading,
-            onBack = { /* kembali ke layar Akun */ },
+            onBack = onBack,
             onAdd = { screen = PkgScreen.Add },
             onEdit = { screen = PkgScreen.Edit(it) },
             onDelete = { pendingDelete = it },
@@ -200,15 +212,16 @@ fun PaketHargaFeature(
         PkgScreen.Add -> PackageFormScreen(
             title = "Tambah Paket",
             heading = "Detail Paket",
-            hint = "Isi nama, harga per kg, estimasi kerja, dan urutan check point.",
+            hint = "Isi nama, salah satu opsi harga (per kg atau per pakaian), estimasi kerja, dan urutan check point.",
             submitLabel = "Simpan Paket",
             initial = null,
             catalog = availableCatalog,
             isLoading = isLoading,
-            onSubmit = { name, price, days, cps ->
+            onSubmit = { name, priceKg, priceClothes, days, cps ->
                 viewModel.createPackage(
                     name = name,
-                    pricePerKg = price,
+                    pricePerKg = priceKg,
+                    pricePerClothes = priceClothes,
                     days = days,
                     checkpointIds = cps.map { it.id },
                     onSuccess = { screen = PkgScreen.List }
@@ -225,11 +238,12 @@ fun PaketHargaFeature(
             initial = s.item,
             catalog = availableCatalog,
             isLoading = isLoading,
-            onSubmit = { name, price, days, cps ->
+            onSubmit = { name, priceKg, priceClothes, days, cps ->
                 viewModel.updatePackage(
                     id = s.item.id,
                     name = name,
-                    pricePerKg = price,
+                    pricePerKg = priceKg,
+                    pricePerClothes = priceClothes,
                     days = days,
                     checkpointIds = cps.map { it.id },
                     onSuccess = { screen = PkgScreen.List }
@@ -347,38 +361,44 @@ private fun LabeledInput(
     keyboardType: KeyboardType = KeyboardType.Text,
     prefix: String? = null,
     leadingIcon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     val shape = RoundedCornerShape(12.dp)
+    val actualBg = if (enabled) CardBg else Surface0.copy(alpha = 0.5f)
+    val actualBorder = if (enabled) Outline else Outline.copy(alpha = 0.4f)
+    val actualTextColor = if (enabled) TextMain else TextSub.copy(alpha = 0.5f)
+
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextMain)
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = actualTextColor)
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(48.dp)
                 .clip(shape)
-                .background(CardBg)
-                .border(1.dp, Outline, shape)
+                .background(actualBg)
+                .border(1.dp, actualBorder, shape)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (leadingIcon != null) {
-                Icon(leadingIcon, null, Modifier.size(18.dp), tint = TextSub)
+                Icon(leadingIcon, null, Modifier.size(18.dp), tint = if (enabled) TextSub else TextSub.copy(alpha = 0.4f))
                 Spacer(Modifier.width(8.dp))
             }
             if (prefix != null) {
-                Text(prefix, fontSize = 14.sp, color = TextMain)
+                Text(prefix, fontSize = 14.sp, color = actualTextColor)
             }
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
+                enabled = enabled,
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 14.sp, color = TextMain),
+                textStyle = TextStyle(fontSize = 14.sp, color = actualTextColor),
                 cursorBrush = SolidColor(Primary),
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) Text(placeholder, fontSize = 14.sp, color = TextSub)
+                        if (value.isEmpty()) Text(placeholder, fontSize = 14.sp, color = TextSub.copy(alpha = if (enabled) 1f else 0.4f))
                         inner()
                     }
                 }
@@ -411,8 +431,8 @@ private fun PackageListScreen(
         items.filter { it.name.contains(query, ignoreCase = true) }.let {
             when (sort) {
                 PackageSort.NAMA -> it.sortedBy { p -> p.name.lowercase() }
-                PackageSort.TERMURAH -> it.sortedBy { p -> p.pricePerKg }
-                PackageSort.TERMAHAL -> it.sortedByDescending { p -> p.pricePerKg }
+                PackageSort.TERMURAH -> it.sortedBy { p -> p.pricePerKg ?: p.pricePerClothes ?: 0 }
+                PackageSort.TERMAHAL -> it.sortedByDescending { p -> p.pricePerKg ?: p.pricePerClothes ?: 0 }
                 PackageSort.TERCEPAT -> it.sortedBy { p -> p.days }
             }
         }
@@ -493,6 +513,7 @@ private fun PackageListScreen(
                             PackageListItem(
                                 name = p.name,
                                 pricePerKg = p.pricePerKg,
+                                pricePerClothes = p.pricePerClothes,
                                 estimatedDays = p.days,
                                 onEdit = { onEdit(p) },
                                 onDelete = { onDelete(p) }
@@ -528,8 +549,13 @@ private fun PackageCard(item: ServicePackage, onEdit: () -> Unit, onDelete: () -
                         item.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextMain,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
+                    val priceLabel = when {
+                        item.pricePerKg != null && item.pricePerKg > 0 -> "${rupiah(item.pricePerKg)} / kg"
+                        item.pricePerClothes != null && item.pricePerClothes > 0 -> "${rupiah(item.pricePerClothes)} / pcs"
+                        else -> "-"
+                    }
                     Text(
-                        "${rupiah(item.pricePerKg)} / kg", fontSize = 12.sp, color = Primary,
+                        priceLabel, fontSize = 12.sp, color = Primary,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -576,18 +602,21 @@ private fun PackageFormScreen(
     initial: ServicePackage?,
     catalog: List<PkgCheckPoint> = Catalog,
     isLoading: Boolean = false,
-    onSubmit: (name: String, price: Int, days: Int, checkPoints: List<PkgCheckPoint>) -> Unit,
+    onSubmit: (name: String, pricePerKg: Int?, pricePerClothes: Int?, days: Int, checkPoints: List<PkgCheckPoint>) -> Unit,
     onCancel: () -> Unit,
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
-    var priceText by remember { mutableStateOf(initial?.pricePerKg?.toString() ?: "") }
+    var priceKgText by remember { mutableStateOf(initial?.pricePerKg?.takeIf { it > 0 }?.toString() ?: "") }
+    var priceClothesText by remember { mutableStateOf(initial?.pricePerClothes?.takeIf { it > 0 }?.toString() ?: "") }
     var daysText by remember { mutableStateOf(initial?.days?.toString() ?: "") }
     var selected by remember { mutableStateOf(initial?.checkPoints ?: emptyList()) }
     var cpQuery by remember { mutableStateOf("") }
 
-    val price = priceText.toIntOrNull() ?: 0
+    val priceKg = priceKgText.toIntOrNull()
+    val priceClothes = priceClothesText.toIntOrNull()
+    val hasValidPrice = (priceKg != null && priceKg > 0) || (priceClothes != null && priceClothes > 0)
     val days = daysText.toIntOrNull() ?: 0
-    val valid = name.isNotBlank() && price > 0 && days > 0 && selected.isNotEmpty()
+    val valid = name.isNotBlank() && hasValidPrice && days > 0
 
     val suggestions = remember(selected, cpQuery, catalog) {
         catalog.filter { c -> selected.none { it.id == c.id } && c.name.contains(cpQuery, ignoreCase = true) }
@@ -625,9 +654,17 @@ private fun PackageFormScreen(
                 )
                 LabeledInput(
                     label = "Harga (Rp per kg)",
-                    value = priceText,
-                    onChange = { priceText = it.filter(Char::isDigit).take(7) },
+                    value = priceKgText,
+                    onChange = { priceKgText = it.filter(Char::isDigit).take(7) },
                     placeholder = "9000",
+                    keyboardType = KeyboardType.Number,
+                    prefix = "Rp ",
+                )
+                LabeledInput(
+                    label = "Harga (Rp per Pakaian)",
+                    value = priceClothesText,
+                    onChange = { priceClothesText = it.filter(Char::isDigit).take(7) },
+                    placeholder = "5000",
                     keyboardType = KeyboardType.Number,
                     prefix = "Rp ",
                 )
@@ -641,85 +678,25 @@ private fun PackageFormScreen(
             }
 
             // Keterangan satuan
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Info, null, Modifier.size(16.dp), tint = TextSub)
                 Text(
-                    "Harga dihitung per kilogram. Total tagihan = berat cucian (kg) × harga per kg.",
+                    "Masukkan nominal harga per kg, harga per pakaian, atau keduanya.",
                     fontSize = 12.sp, color = TextSub
                 )
             }
 
-            // Pemilihan check point (jarak antar elemen 12)
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Check Point Paket", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = TextMain)
-
-                // Pencarian check point
-                FormCard(spacing = 12.dp) {
-                    Text(
-                        "Cari untuk menambahkan check point lain ke paket ini.",
-                        fontSize = 13.sp, color = TextSub
-                    )
-                    LabeledInput(
-                        label = "Cari check point",
-                        value = cpQuery,
-                        onChange = { cpQuery = it },
-                        placeholder = "Cari check point",
-                        leadingIcon = Icons.Default.Search,
-                    )
-                    if (suggestions.isEmpty()) {
-                        Text("Tidak ada check point lain yang tersedia.", fontSize = 12.sp, color = TextSub)
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            suggestions.forEach { c ->
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { selected = selected + c; cpQuery = "" }
-                                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(Modifier.size(12.dp).clip(CircleShape).background(c.color))
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(c.name, fontSize = 14.sp, color = TextMain, modifier = Modifier.weight(1f))
-                                    Icon(Icons.Default.Add, "Tambah ${c.name}", Modifier.size(18.dp), tint = Primary)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Check point dipilih: tahan lalu geser baris untuk drag and drop,
-                // atau pakai tombol panah.
-                ReorderableFormCard(
-                    items = selected,
-                    itemKey = { it.id },
-                    onMove = move,
-                    contentSpacing = 12.dp,
-                    itemSpacing = 10.dp,
-                    longPressToDrag = true,
-                    containerColor = CardBg,
-                    borderColor = Outline,
-                    header = { SelectedCheckPointHeader(count = selected.size) },
-                    emptyContent = { EmptyCheckPointHint() },
-                ) { cp, index, isDragging, dragHandle ->
-                    SelectedCheckPointRow(
-                        order = index + 1,
-                        cp = cp,
-                        isDragging = isDragging,
-                        dragHandle = dragHandle,
-                        canUp = index > 0,
-                        canDown = index < selected.lastIndex,
-                        onUp = { move(index, index - 1) },
-                        onDown = { move(index, index + 1) },
-                        onRemove = { selected = selected.filter { it.id != cp.id } },
-                    )
-                }
-            }
-
             // Aksi formulir (jarak 10)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton(if (isLoading) "Menyimpan..." else submitLabel, enabled = valid && !isLoading) { onSubmit(name.trim(), price, days, selected) }
+                PrimaryButton(if (isLoading) "Menyimpan..." else submitLabel, enabled = valid && !isLoading) {
+                    onSubmit(
+                        name.trim(),
+                        priceKg,
+                        priceClothes,
+                        days,
+                        selected
+                    )
+                }
                 SecondaryButton("Batal", onClick = onCancel)
             }
         }
@@ -873,8 +850,13 @@ private fun DeletePackageDialog(item: ServicePackage, onConfirm: () -> Unit, onD
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextMain)
+                    val priceText = when {
+                        item.pricePerKg != null && item.pricePerKg > 0 -> "${rupiah(item.pricePerKg)} / kg"
+                        item.pricePerClothes != null && item.pricePerClothes > 0 -> "${rupiah(item.pricePerClothes)} / pcs"
+                        else -> "-"
+                    }
                     Text(
-                        "${rupiah(item.pricePerKg)} / kg · ${item.days} hari",
+                        "$priceText · ${item.days} hari",
                         fontSize = 13.sp, color = TextSub
                     )
                 }

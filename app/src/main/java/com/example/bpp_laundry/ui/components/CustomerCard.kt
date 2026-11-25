@@ -68,11 +68,6 @@ fun CustomerCard(
             .clip(CustomerCardShape)
             .background(CustomerCardColors.Surface)
             .border(1.dp, CustomerCardColors.Border, CustomerCardShape)
-            .clickable(
-                onClickLabel = "Lihat $name",
-                role = Role.Button,
-                onClick = onClick,
-            )
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -112,16 +107,21 @@ fun CustomerCard(
 
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(36.dp)
                 .clip(CircleShape)
-                .background(CustomerCardColors.Background),
+                .background(CustomerCardColors.Background)
+                .clickable(
+                    onClickLabel = "Lihat $name",
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = null,
+                contentDescription = "Detail Pelanggan",
                 tint = CustomerCardColors.Muted,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
     }

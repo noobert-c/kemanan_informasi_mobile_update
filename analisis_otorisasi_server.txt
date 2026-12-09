@@ -1,0 +1,86 @@
+ANALISIS PROSES DAN KEAMANAN SERVER (BPP LAUNDRY)
+Fokus OWASP: Otorisasi di Server & Aturan Database Tertutup
+========================================================================
+
+1. ARSITEKTUR & ALUR PROSES SERVER SAAT INI
+------------------------------------------------------------------------
+Aplikasi mobile Android (BPP Laundry) berkomunikasi langsung dengan
+backend PHP yang berada di direktori `/bpplaundry/database/` melalui
+protokol HTTP (Retrofit).
+
+Alur proses setiap request dari klien ke server adalah sebagai berikut:
+  [Aplikasi Android / Klien]
+          |
+          |  HTTP Request (GET / POST / PUT / DELETE)
+          |  + parameter URL (user_id, id) & JSON body
+          v
+  [Endpoint PHP, misal: /bpplaundry/database/customers/customers.php]
+          |
+          |  1. Membaca $_SERVER["REQUEST_METHOD"]
+          |  2. Mengambil parameter URL ($_GET) & body JSON (php://input)
+          |  3. Melakukan validasi input dasar (tidak kosong, > 0)
+          |  4. Langsung mengeksekusi query PDO ke database MySQL
+          v
+  [Database MySQL]
+          |
+          |  Mengembalikan hasil query / jumlah baris terdampak
+          v
+  [Response JSON ke Klien (HTTP 200 / 400 / 404)]
+
+
+2. DETAIL PROSES ENDPOINT (CONTOH: customers/customers.php)
+------------------------------------------------------------------------
+Server membedakan proses berdasarkan HTTP Method yang diterima:
+
+- GET (Ambil Data):
+  Server membaca `user_id` (dan opsional `id`) dari query URL, lalu
+  menjalankan query SELECT ke tabel `customers` dan mengembalikan daftar
+  pelanggan dalam format JSON.
+
+- POST (Tambah Data):
+  Server membaca `user_id`, `name`, dan `phone` dari JSON body, lalu
+  menjalankan query INSERT ke tabel `customers`.
+
+- PUT (Ubah Data):
+  Server membaca `id` dan `user_id` dari query URL serta `name` dan
+  `phone` dari JSON body. Server mengecek apakah data dengan `id` dan
+  `user_id` tersebut ada, lalu menjalankan UPDATE pada tabel `customers`.
+
+- DELETE (Hapus Data):
+  Server membaca `id` dan `user_id` dari query URL, lalu langsung
+  menjalankan DELETE FROM `customers` WHERE `id` = :id AND `user_id` = :user_id.
+
+
+3. ANALISIS CELAH KEAMANAN (OWASP: BROKEN ACCESS CONTROL)
+------------------------------------------------------------------------
+Berdasarkan proses di atas, ditemukan celah otorisasi pada sisi server:
+
+a. Tidak Ada Verifikasi API Key / Token Autentikasi
+   Endpoint PHP tidak memeriksa header `Authorization` atau API Key
+   sebelum memproses request. Akibatnya, siapa pun yang mengetahui URL
+   endpoint dapat mengirim request langsung menggunakan Postman, cURL,
+   atau skrip lain di luar aplikasi mobile.
+
+b. Ketergantungan Penuh pada Parameter Klien (`user_id` & `id`)
+   Server mempercayai nilai `user_id` yang dikirim oleh klien tanpa
+   memverifikasi apakah pengirim request benar-benar pemilik akun
+   tersebut. Hal ini berisiko menimbulkan celah IDOR (Insecure Direct
+   Object Reference), di mana pihak luar dapat membaca, mengubah, atau
+   menghapus data milik `user_id` lain hanya dengan mengganti angka
+   parameter di URL.
+
+c. Tidak Ada Pembatasan Akses / Aturan Database Tertutup
+   Selama request memiliki format parameter yang sesuai, server akan
+   langsung meneruskannya ke database tanpa lapisan otorisasi tambahan.
+
+
+4. REKOMENDASI PERBAIKAN
+------------------------------------------------------------------------
+1. Tambahkan validasi API Key atau Bearer Token pada setiap endpoint PHP
+   di `/bpplaundry/database/` sebelum query database dijalankan.
+2. Jika token/API key tidak ada atau tidak valid, server harus segera
+   menghentikan proses dan mengembalikan HTTP 401 (Unauthorized) atau
+   403 (Forbidden).
+3. Batasi akses database agar hanya bisa diakses melalui endpoint yang
+   sudah terotorisasi, dan pastikan konfigurasi koneksi database tidak
+   terekspos ke publik.

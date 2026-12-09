@@ -29,8 +29,11 @@ import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -111,7 +114,7 @@ enum class OrderFilter(val label: String, val checkpointId: Int?) {
     Diterima("Diterima", 2),
     Diproses("Diproses", 3),
     Diambil("Diambil", 4),
-    Diantar("Diantar", 6),
+    Selesai("Selesai", 5),
 }
 
 /**
@@ -137,12 +140,14 @@ fun OrderListScreen(
     onFilterSelected: (OrderFilter) -> Unit = {},
     onSortClick: () -> Unit = {},
     onShuttleClick: () -> Unit = {},
+    onScanQrClick: () -> Unit = {},
     onOrderDetailClick: (orderId: String) -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onAvatarClick: () -> Unit = {},
     onTabSelected: (DashboardTab) -> Unit = {},
     onAddOrderClick: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val repository = remember { OrderRepository() }
     var ordersList by remember { mutableStateOf<List<OrderItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -313,22 +318,46 @@ fun OrderListScreen(
                     contentPadding = PaddingValues(0.dp),
                 )
 
-                AppButton(
-                    text = "Lihat Antar Jemput",
-                    onClick = onShuttleClick,
-                    backgroundColor = Color.White,
-                    contentColor = OrdersColors.Primary,
-                    textColor = OrdersColors.Primary,
-                    border = BorderStroke(1.dp, OrdersColors.Primary),
-                    leadingContent = {
+                // Tombol Scan QR
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Tombol Scan QR
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(OrdersColors.Primary)
+                            .clickable {
+                                onScanQrClick()
+                            }
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
-                            imageVector = Icons.Outlined.LocalShipping,
-                            contentDescription = null,
-                            tint = OrdersColors.Primary,
+                            imageVector = Icons.Outlined.QrCodeScanner,
+                            contentDescription = "Scan QR",
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
-                    },
-                )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Scan QR",
+                            style = TextStyle(
+                                fontFamily = Inter,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = Color.White,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
                 if (isLoading) {
                     Box(
@@ -608,7 +637,7 @@ private fun ShuttleButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 /* -------------------------------------------------------------------------- */
 
 @Composable
-private fun OrderCard(
+fun OrderCard(
     order: OrderItem,
     onDetailClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -630,6 +659,8 @@ private fun OrderCard(
         ) {
             Text(
                 text = order.id,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 style = TextStyle(
                     fontFamily = Inter,
                     fontWeight = FontWeight.Medium,

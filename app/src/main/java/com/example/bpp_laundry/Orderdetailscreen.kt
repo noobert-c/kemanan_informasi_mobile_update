@@ -475,25 +475,27 @@ fun OrderDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.QrCode2,
-                                contentDescription = null,
-                                tint = DetailColors.Primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = "Bayar Sekarang via QRIS",
-                                style = TextStyle(
-                                    fontFamily = Inter,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = DetailColors.Primary,
-                                ),
-                            )
+                        if (false) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.QrCode2,
+                                    contentDescription = null,
+                                    tint = DetailColors.Primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = "Bayar Sekarang via QRIS",
+                                    style = TextStyle(
+                                        fontFamily = Inter,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        color = DetailColors.Primary,
+                                    ),
+                                )
+                            }
                         }
                         Icon(
                             imageVector = Icons.Outlined.ChevronRight,
@@ -577,12 +579,12 @@ fun OrderDetailScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (isSelected) DetailColors.PrimaryTint else Color(0xFFF1F5F9))
                                 .clickable {
-                                    if (step.id == 5) {
-                                        // Selesai -> munculkan popup metode pembayaran
+                                    if (step.id == 5 && currentPaymentStatus != PaymentStatus.Lunas) {
+                                        // Selesai & belum lunas -> munculkan popup metode pembayaran
                                         showChangeStatusDialog = false
                                         showPaymentMethodDialog = true
                                     } else {
-                                        // Checkpoint lain -> langsung ubah status di DB
+                                        // Sudah Lunas atau checkpoint lain -> langsung ubah status di DB
                                         scope.launch {
                                             val targetOrderId = orderData?.id ?: orderId ?: 1
                                             repository.addOrderCheckpoint(

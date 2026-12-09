@@ -196,6 +196,10 @@ fun CustomerListScreen(
 
     var showContactDialog by remember { mutableStateOf(false) }
     var isSavingCustomer by remember { mutableStateOf(false) }
+    var customerToEdit by remember { mutableStateOf<Customer?>(null) }
+    var isUpdatingCustomer by remember { mutableStateOf(false) }
+    var customerToDelete by remember { mutableStateOf<Customer?>(null) }
+    var isDeletingCustomer by remember { mutableStateOf(false) }
 
     val displayedCustomers = remember(customersList, searchQuery, currentSort) {
         val filtered = if (searchQuery.isBlank()) {
@@ -360,10 +364,8 @@ fun CustomerListScreen(
                             name = customer.name,
                             phone = customer.phone,
                             orderCount = customer.orderCount,
-                            onClick = {
-                                onCustomerClick(customer.id)
-                                onCustomerDetailClick(customer.id, customer.name)
-                            },
+                            onEditClick = { customerToEdit = customer },
+                            onDeleteClick = { customerToDelete = customer },
                         )
                     }
                 }
@@ -380,6 +382,122 @@ fun CustomerListScreen(
         bottomBarHeight = 104.dp,
         bottomBarPadding = 0.dp,
     )
+
+    customerToEdit?.let { editing ->
+        InputContactDialog(
+            title = "Edit Pelanggan",
+            initialName = editing.name,
+            initialPhone = if (editing.phone == "-") "" else editing.phone,
+            confirmLabel = if (isUpdatingCustomer) "Menyimpan..." else "Simpan",
+            isLoading = isUpdatingCustomer,
+            onDismiss = { if (!isUpdatingCustomer) customerToEdit = null },
+            onConfirm = { newName, newPhone ->
+                val custId = editing.id.toIntOrNull() ?: return@InputContactDialog
+                isUpdatingCustomer = true
+                scope.launch {
+                    val res = repository.updateCustomer(
+                        id = custId,
+                        userId = currentUserId,
+                        name = newName,
+                        phone = newPhone
+                    )
+                    isUpdatingCustomer = false
+                    res.onSuccess { msg ->
+                        customersList = customersList.map {
+                            if (it.id == editing.id) {
+                                it.copy(
+                                    name = newName.trim(),
+                                    phone = newPhone.trim().ifBlank { "-" }
+                                )
+                            } else it
+                        }
+                        customerToEdit = null
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Gagal memperbarui pelanggan", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+        )
+    }
+
+    customerToDelete?.let { deleting ->
+        Dialog(
+            onDismissRequest = { if (!isDeletingCustomer) customerToDelete = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            SideEffect { dialogWindow?.setDimAmount(0.4f) }
+
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = ContactDialogMaxWidth)
+                    .fillMaxWidth()
+                    .clip(ContactDialogShape)
+                    .background(ContactDialogColors.Surface)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Hapus Pelanggan",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ContactDialogColors.Text,
+                )
+                Text(
+                    text = "Apakah Anda yakin ingin menghapus pelanggan \"${deleting.name}\"?",
+                    fontSize = 14.sp,
+                    color = ContactDialogColors.Muted,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ContactDialogButton(
+                        text = "Batal",
+                        primary = false,
+                        enabled = !isDeletingCustomer,
+                        onClick = { customerToDelete = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            val custId = deleting.id.toIntOrNull() ?: return@Button
+                            isDeletingCustomer = true
+                            scope.launch {
+                                val res = repository.deleteCustomer(id = custId, userId = currentUserId)
+                                isDeletingCustomer = false
+                                res.onSuccess { msg ->
+                                    customersList = customersList.filterNot { it.id == deleting.id }
+                                    customerToDelete = null
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Gagal menghapus pelanggan", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        enabled = !isDeletingCustomer,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDC2626),
+                            contentColor = Color.White,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                    ) {
+                        Text(
+                            text = if (isDeletingCustomer) "Menghapus..." else "Hapus",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -658,6 +776,10 @@ fun InputContactDialog(
     onDismiss: () -> Unit,
     onConfirm: (name: String, phone: String) -> Unit,
     isLoading: Boolean = false,
+    title: String = "Tambah Pelanggan",
+    initialName: String = "",
+    initialPhone: String = "",
+    confirmLabel: String = "Simpan",
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -666,8 +788,8 @@ fun InputContactDialog(
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { dialogWindow?.setDimAmount(0.4f) }
 
-        var name by rememberSaveable { mutableStateOf("") }
-        var phone by rememberSaveable { mutableStateOf("") }
+        var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
+        var phone by rememberSaveable(initialPhone) { mutableStateOf(initialPhone) }
 
         val phoneFocus = remember { FocusRequester() }
         val focusManager = LocalFocusManager.current
@@ -766,7 +888,7 @@ fun InputContactDialog(
                     modifier = Modifier.weight(1f),
                 )
                 ContactDialogButton(
-                    text = if (isLoading) "Menyimpan..." else "Simpan",
+                    text = if (isLoading) "Menyimpan..." else confirmLabel,
                     primary = true,
                     enabled = canSubmit && !isLoading,
                     onClick = { onConfirm(name.trim(), phone) },

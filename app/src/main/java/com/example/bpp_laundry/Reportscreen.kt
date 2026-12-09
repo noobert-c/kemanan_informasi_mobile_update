@@ -1,5 +1,13 @@
 package com.example.bpp_laundry
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -38,7 +46,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,10 +114,24 @@ fun ReportScreen(
     onTransactionClick: (orderId: String) -> Unit = {},
     onDownloadClick: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingNotificationData by remember { mutableStateOf<Triple<java.io.File, String, String>?>(null) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingNotificationData
+        pendingNotificationData = null
+        if (granted && pending != null) {
+            showPdfGeneratedNotification(context, pending.first, pending.second, pending.third)
+        }
+    }
     val orderRepository = remember { OrderRepository() }
     var allOrders by remember { mutableStateOf<List<OrderResponse>>(emptyList()) }
     var allOrderItems by remember { mutableStateOf<List<OrderItemResponse>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var showDateRangeDialog by remember { mutableStateOf(false) }
+    var previewReport by remember { mutableStateOf<DummyReportData?>(null) }
 
     // weekOffset: 0 = minggu berjalan, -1 = 1 minggu lalu, -2 = 2 minggu lalu, dst.
     var weekOffset by remember { mutableIntStateOf(0) }
@@ -250,7 +274,7 @@ fun ReportScreen(
         val baseRange = "$startStr – $endStr $yearStr"
         when (weekOffset) {
             0 -> "Minggu Ini ($baseRange)"
-            -1 -> "1 Minggu Lalu ($baseRange)"
+            -1 -> "Minggu Lalu ($baseRange)"
             else -> baseRange
         }
     }
@@ -284,17 +308,20 @@ fun ReportScreen(
                         .widthIn(max = ContentMaxWidth),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    // Header Navigasi Periode Mingguan (Bisa swipe / klik panah)
+                    // Header Navigasi Periode Mingguan (Bisa swipe / klik panah - hanya Minggu Ini & Minggu Lalu)
                     WeeklyNavigationCard(
                         periodLabel = periodLabel,
+                        canGoPrev = weekOffset > -1,
                         canGoNext = weekOffset < 0,
-                        onPrevWeek = { weekOffset -= 1 },
+                        onPrevWeek = {
+                            if (weekOffset > -1) weekOffset -= 1
+                        },
                         onNextWeek = {
                             if (weekOffset < 0) weekOffset += 1
                         }
                     )
 
-                    // Kartu Statistik: Total Pendapatan & Jumlah Pesanan Minggu Ini
+                    // Kartu Statistik: Total Pendapatan & Jumlah Pesanan Periode Ini
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -320,18 +347,21 @@ fun ReportScreen(
 
                     // Tombol Unduh Laporan
                     DownloadButton(
-                        onClick = onDownloadClick
+                        onClick = {
+                            showDateRangeDialog = true
+                            onDownloadClick()
+                        }
                     )
 
                     // Bar Chart 1: Jumlah Pesanan per Hari (Sen - Min, Swipeable)
                     SwipeableCardContainer(
                         onSwipeLeft = {
-                            // Geser ke minggu depan jika ada
+                            // Geser ke minggu ini jika sedang di minggu lalu
                             if (weekOffset < 0) weekOffset += 1
                         },
                         onSwipeRight = {
-                            // Geser ke 1 minggu sebelumnya
-                            weekOffset -= 1
+                            // Geser ke minggu lalu jika sedang di minggu ini
+                            if (weekOffset > -1) weekOffset -= 1
                         }
                     ) {
                         OrderCountBarChart(
@@ -347,7 +377,7 @@ fun ReportScreen(
                             if (weekOffset < 0) weekOffset += 1
                         },
                         onSwipeRight = {
-                            weekOffset -= 1
+                            if (weekOffset > -1) weekOffset -= 1
                         }
                     ) {
                         RevenueBarChart(
@@ -375,6 +405,49 @@ fun ReportScreen(
         bottomBarHeight = 104.dp,
         bottomBarPadding = 0.dp,
     )
+
+    if (showDateRangeDialog) {
+        ReportDateRangeDialog(
+            onDismiss = { showDateRangeDialog = false },
+            onConfirm = { startMillis, endMillis ->
+                showDateRangeDialog = false
+                previewReport = generateRealReport(startMillis, endMillis, allOrders, allOrderItems)
+            }
+        )
+    }
+
+    previewReport?.let { report ->
+        ReportPreviewDialog(
+            report = report,
+            onDismiss = { previewReport = null },
+            onSavePdf = {
+                val res = saveReportAsPdf(context, report)
+                res.onSuccess { (fileName, pdfFile) ->
+                    previewReport = null
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        pendingNotificationData = Triple(pdfFile, fileName, report.dateRangeLabel)
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        showPdfGeneratedNotification(context, pdfFile, fileName, report.dateRangeLabel)
+                    }
+                    Toast.makeText(context, "Laporan PDF telah dibuat: $fileName", Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "Gagal menyimpan PDF: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+            },
+            onShareWhatsApp = {
+                val res = saveReportAsPdf(context, report)
+                res.onSuccess { (_, pdfFile) ->
+                    previewReport = null
+                    shareReportPdfViaWhatsAppIntent(context, pdfFile, report.dateRangeLabel)
+                }.onFailure { err ->
+                    Toast.makeText(context, "Gagal membuat PDF: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        )
+    }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -470,6 +543,7 @@ private fun Header(
 @Composable
 private fun WeeklyNavigationCard(
     periodLabel: String,
+    canGoPrev: Boolean,
     canGoNext: Boolean,
     onPrevWeek: () -> Unit,
     onNextWeek: () -> Unit,
@@ -487,12 +561,13 @@ private fun WeeklyNavigationCard(
     ) {
         IconButton(
             onClick = onPrevWeek,
+            enabled = canGoPrev,
             modifier = Modifier.size(36.dp)
         ) {
             Icon(
                 imageVector = Icons.Outlined.ChevronLeft,
                 contentDescription = "Minggu Sebelumnya",
-                tint = ReportColors.Primary
+                tint = if (canGoPrev) ReportColors.Primary else ReportColors.Border
             )
         }
 

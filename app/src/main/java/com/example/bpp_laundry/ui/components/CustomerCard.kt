@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,22 +47,12 @@ private val CustomerCardShape = RoundedCornerShape(16.dp)
 fun CustomerCard(
     name: String,
     phone: String,
-    orderCount: Int,
-    onClick: () -> Unit,
+    orderCount: Int = 0,
+    onClick: () -> Unit = {},
+    onEditClick: () -> Unit = {},
+    onDeleteClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val orderTotal = buildAnnotatedString {
-        withStyle(
-            SpanStyle(
-                fontWeight = FontWeight.SemiBold,
-                color = CustomerCardColors.Primary,
-            ),
-        ) {
-            append(orderCount.toString())
-        }
-        append(" pesanan")
-    }
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -95,34 +86,51 @@ fun CustomerCard(
                     color = CustomerCardColors.Muted,
                 ),
             )
-            Text(
-                text = orderTotal,
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = CustomerCardColors.Muted,
-                ),
-            )
         }
 
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(CustomerCardColors.Background)
-                .clickable(
-                    onClickLabel = "Lihat $name",
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-            contentAlignment = Alignment.Center,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = "Detail Pelanggan",
-                tint = CustomerCardColors.Muted,
-                modifier = Modifier.size(18.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(CustomerCardColors.Background)
+                    .clickable(
+                        onClickLabel = "Edit $name",
+                        role = Role.Button,
+                        onClick = onEditClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = "Edit Pelanggan",
+                    tint = CustomerCardColors.Primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFEF2F2))
+                    .clickable(
+                        onClickLabel = "Hapus $name",
+                        role = Role.Button,
+                        onClick = onDeleteClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = "Hapus Pelanggan",
+                    tint = Color(0xFFDC2626),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

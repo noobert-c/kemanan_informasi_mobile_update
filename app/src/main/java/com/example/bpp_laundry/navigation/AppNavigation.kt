@@ -6,7 +6,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.bpp_laundry.AboutScreen
 import com.example.bpp_laundry.AddOrderScreen
+import com.example.bpp_laundry.BusinessLocationScreen
 import com.example.bpp_laundry.CustomerListScreen
 import com.example.bpp_laundry.DashboardScreen
 import com.example.bpp_laundry.ForgotPasswordscreen
@@ -15,10 +17,12 @@ import com.example.bpp_laundry.OrderDetailScreen
 import com.example.bpp_laundry.OrderListScreen
 import com.example.bpp_laundry.OtpSuccessScreen
 import com.example.bpp_laundry.OtpVerificationScreen
+
 import com.example.bpp_laundry.PasswordSuccessScreen
 import com.example.bpp_laundry.ReportScreen
 import com.example.bpp_laundry.SettingsScreen
 import com.example.bpp_laundry.SplashScreen
+import com.example.bpp_laundry.WhatsAppSettingsScreen
 import com.example.bpp_laundry.dashboard.DashboardTab
 
 import com.example.bpp_laundry.onboarding.*
@@ -26,6 +30,7 @@ import com.example.bpp_laundry.ui.preview.LoginScreen
 import com.example.bpp_laundry.ui.preview.RegisterScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bpp_laundry.auth.ForgotPasswordViewModel
+import com.example.laundryflow.PaketHargaScreen
 import kotlinx.coroutines.delay
 
 
@@ -282,6 +287,34 @@ fun AppNavigation() {
 
         composable(Screen.Settings) {
             SettingsScreen(
+                onBackClick = { navController.popBackStack() },
+                onLocationClick = { navController.navigate(Screen.BusinessLocation) },
+                onWhatsAppClick = { navController.navigate(Screen.WhatsAppSettings) },
+                onPackagesAndPricesClick = { navController.navigate(Screen.PackagesAndPrices) },
+                onAboutClick = { navController.navigate(Screen.About) }
+            )
+        }
+
+        composable(Screen.BusinessLocation) {
+            BusinessLocationScreen(
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.WhatsAppSettings) {
+            WhatsAppSettingsScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.PackagesAndPrices) {
+            PaketHargaScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.About) {
+            AboutScreen(
                 onBackClick = { navController.popBackStack() }
             )
         }

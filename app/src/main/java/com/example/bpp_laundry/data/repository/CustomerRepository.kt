@@ -63,4 +63,56 @@ class CustomerRepository(
             Result.failure(Exception(e.localizedMessage ?: "Gagal menambahkan customer ke database"))
         }
     }
+
+    suspend fun updateCustomer(
+        id: Int,
+        userId: Int,
+        name: String,
+        phone: String?
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val bodyMap = mapOf(
+                "name" to name.trim(),
+                "phone" to if (phone.isNullOrBlank()) null else phone.trim()
+            )
+            val response = apiService.updateCustomer(id = id, userId = userId, request = bodyMap)
+            if (response.isSuccessful) {
+                Result.success(response.body()?.message ?: "Customer berhasil diperbarui")
+            } else {
+                val errorBody = response.errorBody()?.string()
+                val errorMsg = try {
+                    val parsed = Gson().fromJson(errorBody, CustomerBaseResponse::class.java)
+                    parsed?.message ?: "Gagal memperbarui customer (${response.code()})"
+                } catch (e: Exception) {
+                    "Gagal memperbarui customer (${response.code()})"
+                }
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Gagal memperbarui customer"))
+        }
+    }
+
+    suspend fun deleteCustomer(
+        id: Int,
+        userId: Int
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.deleteCustomer(id = id, userId = userId)
+            if (response.isSuccessful) {
+                Result.success(response.body()?.message ?: "Customer berhasil dihapus")
+            } else {
+                val errorBody = response.errorBody()?.string()
+                val errorMsg = try {
+                    val parsed = Gson().fromJson(errorBody, CustomerBaseResponse::class.java)
+                    parsed?.message ?: "Gagal menghapus customer (${response.code()})"
+                } catch (e: Exception) {
+                    "Gagal menghapus customer (${response.code()})"
+                }
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Gagal menghapus customer"))
+        }
+    }
 }

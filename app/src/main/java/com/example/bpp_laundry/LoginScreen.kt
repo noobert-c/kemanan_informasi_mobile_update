@@ -114,13 +114,13 @@ fun LoginScreen(
 
                 AppFormLayout {
                     AppTextField(
-                        label = "Email",
+                        label = "Nomor Handphone",
                         value = email,
-                        onValueChange = { email = it },
-                        placeholder = "nama@email.com",
-                        keyboardType = KeyboardType.Email,
+                        onValueChange = { email = it.filter { ch -> ch.isDigit() || ch == '+' } },
+                        placeholder = "081234567890",
+                        keyboardType = KeyboardType.Phone,
                         imeAction = ImeAction.Next,
-                        prefixIcon = Icons.Outlined.Email
+                        prefixIcon = Icons.Outlined.Phone
                     )
 
                     AppPasswordField(

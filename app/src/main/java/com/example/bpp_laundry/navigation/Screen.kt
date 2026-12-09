@@ -16,6 +16,10 @@ object Screen {
     const val AddOrder = "add_order"
     const val OrderDetail = "order_detail"
     const val Settings = "settings"
+    const val BusinessLocation = "business_location"
+    const val WhatsAppSettings = "whatsapp_settings"
+    const val PackagesAndPrices = "packages_and_prices"
+    const val About = "about"
 
     const val ForgotPassword = "forgotpassword"
     const val ForgotPasswordEmail = "forgotpasswordemail"

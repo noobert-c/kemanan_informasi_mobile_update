@@ -135,3 +135,27 @@ data class OrderCheckpointResponse(
     @SerializedName("user_id")
     val userId: Int? = null
 )
+
+data class DokuQrisRequest(
+    @SerializedName("order_code")
+    val orderCode: String,
+    @SerializedName("amount")
+    val amount: Long,
+    @SerializedName("customer_name")
+    val customerName: String
+)
+
+data class DokuQrisResponse(
+    @SerializedName("success")
+    val success: Boolean = false,
+    @SerializedName("message")
+    val message: String? = null,
+    @SerializedName("invoice_number")
+    val invoiceNumber: String? = null,
+    @SerializedName("amount")
+    val amount: Long? = null,
+    @SerializedName("payment_url")
+    val paymentUrl: String? = null,
+    @SerializedName("qr_data")
+    val qrData: String? = null
+)

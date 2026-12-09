@@ -29,7 +29,7 @@ import com.example.bpp_laundry.dashboard.DashboardTab
 
 private val NavPrimary = Color(0xFF0F766E)
 private val NavPrimaryTint = Color(0xFFCCFBF1)
-private val NavSurface = Color.White.copy(alpha = 0.86f)
+private val NavSurface = Color.White
 private val NavBorder = Color(0xFFE2E8F0).copy(alpha = 0.7f)
 private val NavMuted = Color(0xFF64748B)
 

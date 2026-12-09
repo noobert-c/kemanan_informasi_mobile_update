@@ -1,6 +1,24 @@
 package com.example.bpp_laundry
 
+import android.annotation.SuppressLint
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
+import com.example.bpp_laundry.data.model.DokuQrisRequest
+import com.example.bpp_laundry.data.remote.RetrofitClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
+import java.net.URLEncoder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -180,8 +198,49 @@ fun PaymentQrScreen(
 /*  Kartu Pembayaran                                                          */
 /* -------------------------------------------------------------------------- */
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun PaymentCard(state: PaymentQrUiState) {
+    var paymentUrl by remember { mutableStateOf<String?>(null) }
+    var isLoadingQr by remember { mutableStateOf(true) }
+    var qrError by remember { mutableStateOf<String?>(null) }
+
+    val numericAmount = remember(state.amount) {
+        state.amount.filter { it.isDigit() }.toLongOrNull() ?: 0L
+    }
+
+    LaunchedEffect(state.qrSeed, numericAmount) {
+        if (numericAmount <= 0L) {
+            isLoadingQr = false
+            return@LaunchedEffect
+        }
+        isLoadingQr = true
+        qrError = null
+        try {
+            val res = RetrofitClient.instance.createDokuQris(
+                DokuQrisRequest(
+                    orderCode = state.qrSeed,
+                    amount = numericAmount,
+                    customerName = state.customerName ?: "Pelanggan"
+                )
+            )
+            val url = res.body()?.paymentUrl ?: res.body()?.qrData
+            if (res.isSuccessful && res.body()?.success == true && !url.isNullOrBlank()) {
+                paymentUrl = url
+            } else {
+                val errJson = res.errorBody()?.string()
+                val errMsg = try {
+                    org.json.JSONObject(errJson ?: "{}").optString("message").takeIf { it.isNotBlank() }
+                } catch (_: Exception) { null }
+                qrError = res.body()?.message ?: errMsg ?: "Gagal memuat QR DOKU (HTTP ${res.code()})"
+            }
+        } catch (e: Exception) {
+            qrError = "Koneksi gagal: ${e.message}"
+        } finally {
+            isLoadingQr = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -218,8 +277,68 @@ private fun PaymentCard(state: PaymentQrUiState) {
             )
         }
 
-        QrFrame(seed = state.qrSeed)
+        if (isLoadingQr) {
+            Box(
+                modifier = Modifier
+                    .size(220.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(1.dp, PaymentColors.Border, RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = PaymentColors.Primary)
+            }
+        } else if (paymentUrl != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(760.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(1.dp, PaymentColors.Border, RoundedCornerShape(16.dp))
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.loadWithOverviewMode = true
+                            settings.useWideViewPort = true
+                            isNestedScrollingEnabled = true
+                            setInitialScale(85)
+                            setOnTouchListener { v, _ ->
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                                false
+                            }
+                            webViewClient = WebViewClient()
+                            loadUrl(paymentUrl!!)
+                        }
+                    },
+                    update = { webView ->
+                        if (webView.url != paymentUrl) {
+                            webView.loadUrl(paymentUrl!!)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(760.dp)
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PaymentColors.NoticeBackground)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = qrError ?: "QR DOKU belum tersedia.",
+                    color = PaymentColors.NoticeContent,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
 
+        if (false) {
         // Catatan simulasi QR
         Row(
             modifier = Modifier
@@ -276,6 +395,7 @@ private fun PaymentCard(state: PaymentQrUiState) {
             if (!state.clothesAmount.isNullOrBlank()) {
                 InfoRow(label = "Helai pakaian", value = state.clothesAmount)
             }
+        }
         }
     }
 }

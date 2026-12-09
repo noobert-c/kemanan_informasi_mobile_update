@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bpp_laundry.paketharga.PaketHargaViewModel
+import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------
 // Warna & tema
@@ -426,6 +427,78 @@ private fun PackageListScreen(
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(PackageSort.NAMA) }
     var sortMenu by remember { mutableStateOf(false) }
+
+    // State untuk Biaya Antar Jemput per 100 meter
+    var deliveryFeeText by remember { mutableStateOf("") }
+    var feeId by remember { mutableStateOf<Int?>(null) }
+    var isSavingFee by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                com.example.bpp_laundry.data.remote.RetrofitClient.instance.getDeliveryFees(userId = 3)
+            }
+        }
+        result.onSuccess { res ->
+            if (res.isSuccessful && !res.body()?.data.isNullOrEmpty()) {
+                val item = res.body()!!.data!!.first()
+                feeId = item.id
+                val rawFee = item.fee?.toDoubleOrNull() ?: 0.0
+                deliveryFeeText = if (rawFee % 1.0 == 0.0) rawFee.toInt().toString() else rawFee.toString()
+            }
+        }
+    }
+
+    fun saveDeliveryFee() {
+        val cleanFee = deliveryFeeText.trim()
+        val numFee = cleanFee.toDoubleOrNull()
+        if (numFee == null || numFee < 0) {
+            Toast.makeText(context, "Masukkan nominal harga yang valid", Toast.LENGTH_SHORT).show()
+        } else {
+            isSavingFee = true
+            scope.launch {
+                val api = com.example.bpp_laundry.data.remote.RetrofitClient.instance
+                val formattedFee = String.format(Locale.US, "%.2f", numFee)
+                val currentFeeId = feeId
+
+                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        if (currentFeeId != null) {
+                            api.updateDeliveryFee(
+                                id = currentFeeId,
+                                request = com.example.bpp_laundry.data.model.UpdateDeliveryFeeRequest(
+                                    id = currentFeeId,
+                                    userId = 3,
+                                    fee = formattedFee
+                                )
+                            )
+                        } else {
+                            api.createDeliveryFee(
+                                request = com.example.bpp_laundry.data.model.CreateDeliveryFeeRequest(
+                                    userId = 3,
+                                    fee = formattedFee
+                                )
+                            )
+                        }
+                    }
+                }
+
+                isSavingFee = false
+                result.onSuccess { res ->
+                    if (res.isSuccessful) {
+                        feeId = res.body()?.data?.id ?: currentFeeId
+                        Toast.makeText(context, "Tarif per 100m berhasil disimpan", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Gagal menyimpan tarif: ${res.message()}", Toast.LENGTH_SHORT).show()
+                    }
+                }.onFailure { err ->
+                    Toast.makeText(context, "Terjadi kesalahan: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     val shown = remember(items.toList(), query, sort) {
         items.filter { it.name.contains(query, ignoreCase = true) }.let {

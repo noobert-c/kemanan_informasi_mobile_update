@@ -1,6 +1,17 @@
 package com.example.bpp_laundry
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -229,6 +240,7 @@ fun DashboardScreen(
     }
 
     AppMainLayout(
+        horizontalPadding = 20.dp,
         topBar = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -357,9 +369,16 @@ fun DashboardScreen(
                     )
                 } else {
                     recentOrdersList.forEach { order ->
-                        AppOrderCard(
-                            order = order,
-                            onDetailClick = onOrderClick,
+                        OrderCard(
+                            order = OrderItem(
+                                id = order.id,
+                                customer = order.customer,
+                                detail = order.detail,
+                                price = order.price.replace("Rp", "Rp ").replace("Rp  ", "Rp "),
+                                status = order.status,
+                                checkpointId = 0,
+                            ),
+                            onDetailClick = { onOrderClick(order.id) },
                         )
                     }
                 }
@@ -377,6 +396,96 @@ fun DashboardScreen(
             )
         },
     )
+}
+
+@Composable
+private fun RecentOrderCard(
+    order: RecentOrder,
+    onDetailClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardShape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(Color.White)
+            .border(1.dp, Color(0xFFE2E8F0), cardShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onDetailClick(order.id) }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = order.id,
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    color = Color(0xFF64748B),
+                ),
+            )
+            Text(
+                text = order.customer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    color = Color(0xFF0F172A),
+                ),
+            )
+            Text(
+                text = order.detail,
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 12.sp,
+                    color = Color(0xFF64748B),
+                ),
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            com.example.bpp_laundry.ui.components.AppStatusBadge(
+                text = order.status.label,
+                backgroundColor = order.status.background,
+                textColor = order.status.content,
+            )
+            Text(
+                text = order.price,
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = Color(0xFF0F766E),
+                ),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFF5F7F8)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = "Lihat detail",
+                tint = Color(0xFF64748B),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
 }
 
 @Composable

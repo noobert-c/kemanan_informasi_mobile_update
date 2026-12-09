@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="56dp"
+    android:viewportWidth="44"
+    android:viewportHeight="56">
+
+    <!-- Bayangan dasar di tanah -->
+    <path
+        android:fillAlpha="0.25"
+        android:fillColor="#0F172A"
+        android:pathData="M22,53 C26.4,53 30,51.9 30,50.5 C30,49.1 26.4,48 22,48 C17.6,48 14,49.1 14,50.5 C14,51.9 17.6,53 22,53 Z" />
+
+    <!-- Badan Pin Utama (Warna Brand Teal #0F766E) -->
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M22,2 C11.5,2 3,10.5 3,21 C3,31.5 18,46.5 21.2,49.4 C21.7,49.8 22.3,49.8 22.8,49.4 C26,46.5 41,31.5 41,21 C41,10.5 32.5,2 22,2 Z" />
+
+    <!-- Garis Tepi Halus/Border (Putih) -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.5"
+        android:pathData="M22,3.5 C12.3,3.5 4.5,11.3 4.5,21 C4.5,30.3 18.8,44.7 22,47.7 C25.2,44.7 39.5,30.3 39.5,21 C39.5,11.3 31.7,3.5 22,3.5 Z" />
+
+    <!-- Lingkaran Tengah Putih Bersih (Badge Modern) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22,21m-8.5,0a8.5,8.5 0,1 1,17 0a8.5,8.5 0,1 1,-17 0" />
+
+    <!-- Ikon Laundry / Store Pusat di dalam pin (Teal) -->
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M22,17 C19.8,17 18,18.8 18,21 C18,23.2 19.8,25 22,25 C24.2,25 26,23.2 26,21 C26,18.8 24.2,17 22,17 Z" />
+</vector>

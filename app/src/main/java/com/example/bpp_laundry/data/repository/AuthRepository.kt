@@ -79,7 +79,13 @@ class AuthRepository(
             val response = apiService.getAllUsers()
             if (response.isSuccessful && response.body() != null) {
                 val users = response.body()?.data.orEmpty()
-                val found = users.firstOrNull { it.email.equals(email.trim(), ignoreCase = true) }
+                val clean = email.trim()
+                val inputDigits = clean.filter { it.isDigit() }.replaceFirst(Regex("^(62|0)"), "")
+                val found = users.firstOrNull { user ->
+                    val userPhoneDigits = (user.phone ?: "").filter { it.isDigit() }.replaceFirst(Regex("^(62|0)"), "")
+                    user.email.equals(clean, ignoreCase = true) ||
+                        (inputDigits.isNotEmpty() && userPhoneDigits == inputDigits)
+                }
                 Result.success(found)
             } else {
                 val errorBody = response.errorBody()?.string()

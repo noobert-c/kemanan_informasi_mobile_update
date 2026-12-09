@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -157,6 +158,7 @@ private fun sanitizeWeight(input: String): String {
 @Composable
 fun AddOrderScreen(
     viewModel: AddOrderViewModel = viewModel(),
+    prefill: com.example.bpp_laundry.order.OrderPrefill? = null,
     onExit: () -> Unit = {},
     onSaved: () -> Unit = {},
 ) {
@@ -164,6 +166,15 @@ fun AddOrderScreen(
     val context = LocalContext.current
     var activeQrPayment by remember { mutableStateOf<PaymentQrUiState?>(null) }
     var showCashConfirmDialog by remember { mutableStateOf(false) }
+    var isTest1k by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.resetForm()
+        if (prefill != null) {
+            viewModel.applyPrefill(prefill)
+        }
+        viewModel.refreshPackages()
+    }
 
     LaunchedEffect(state.successMessage) {
         state.successMessage?.let {
@@ -202,6 +213,8 @@ fun AddOrderScreen(
             onBayarSekarangToggle = viewModel::onBayarSekarangToggle,
             onDeliveryToggle = viewModel::onDeliveryToggle,
             onPaymentSelected = viewModel::onPaymentSelected,
+            isTest1k = isTest1k,
+            onTest1kToggle = { isTest1k = it },
             onSaveClick = {
                 if (state.selectedPayment == "QRIS") {
                     val weightText = if (state.weightValue != null && state.weightValue!! > 0) {
@@ -242,7 +255,7 @@ fun AddOrderScreen(
                 packageName = state.selectedPackage?.name ?: "-",
                 weight = weightText,
                 clothesAmount = clothesText,
-                totalAmount = formatRupiah(state.total),
+                totalAmount = formatRupiah(if (isTest1k) 1000L else state.total),
                 onDismiss = { showCashConfirmDialog = false },
                 onConfirm = {
                     showCashConfirmDialog = false
@@ -260,6 +273,8 @@ fun AddOrderScreen(
 @Composable
 fun AddOrderScreenContent(
     state: AddOrderUiState = AddOrderUiState(),
+    isTest1k: Boolean = false,
+    onTest1kToggle: (Boolean) -> Unit = {},
     onCustomerQueryChange: (String) -> Unit = {},
     onCustomerSelected: (CustomerResponse) -> Unit = {},
     onPackageSelected: (PackageResponse) -> Unit = {},
@@ -324,6 +339,8 @@ fun AddOrderScreenContent(
                     onBayarSekarangToggle = onBayarSekarangToggle,
                     onDeliveryToggle = onDeliveryToggle,
                     onPaymentSelected = onPaymentSelected,
+                    isTest1k = isTest1k,
+                    onTest1kToggle = onTest1kToggle,
                 )
             }
         }
@@ -439,6 +456,8 @@ private fun OrderForm(
     onBayarSekarangToggle: (Boolean) -> Unit,
     onDeliveryToggle: (Boolean) -> Unit,
     onPaymentSelected: (String) -> Unit,
+    isTest1k: Boolean = false,
+    onTest1kToggle: (Boolean) -> Unit = {},
 ) {
     // 1. Pelanggan (Input Search dengan Dropdown Suggestion persis seperti Jenis Layanan)
     CustomerSearchField(
@@ -464,28 +483,40 @@ private fun OrderForm(
         onSelected = onPackageSelected,
     )
 
-    // 3. Input Harga per Kg
+    // Checkbox Pakaian Putih di atas row Berat Cucian
+    OptionRow(
+        label = "Pakaian Putih",
+        description = "Pemisahan cucian khusus pakaian putih",
+        checked = state.isWhiteClothes,
+        onCheckedChange = onWhiteClothesToggle,
+    )
+
+    // 3. Input Harga per Kg (Opsi 1)
     TwoColumnRow {
         TextInputField(
             label = "Berat Cucian (kg)",
-            value = state.weight,
+            value = if (!state.isWhiteClothes) state.weight else "",
             onValueChange = { onWeightChange(sanitizeWeight(it)) },
-            placeholder = "0",
+            placeholder = if (!state.isWhiteClothes) "0" else "Nonaktif (mode helai aktif)",
             keyboardType = KeyboardType.Decimal,
+            enabled = !state.isWhiteClothes,
             modifier = Modifier.weight(1f),
         )
         TextInputField(
             label = "Tarif per Kg",
-            value = if (state.rateKg > 0) formatRupiah(state.rateKg) else "-",
+            value = if (!state.isWhiteClothes && state.selectedPackage?.pricePerKg != null && state.selectedPackage.pricePerKg > 0) {
+                formatRupiah(state.selectedPackage.pricePerKg.toLong())
+            } else "-",
             onValueChange = {},
             placeholder = "-",
             keyboardType = KeyboardType.Number,
             readOnly = true,
+            enabled = !state.isWhiteClothes,
             modifier = Modifier.weight(1f),
         )
     }
 
-    // 4. Input Harga per Helai (Satuan) - Hanya bisa diisi jika Pakaian Putih dicentang
+    // 4. Input Harga per Helai / Satuan (Opsi 2)
     TwoColumnRow {
         TextInputField(
             label = "Jumlah Pakaian (helai)",
@@ -498,7 +529,9 @@ private fun OrderForm(
         )
         TextInputField(
             label = "Tarif per Helai",
-            value = if (state.isWhiteClothes && state.rateClothes > 0) formatRupiah(state.rateClothes) else "-",
+            value = if (state.isWhiteClothes && state.selectedPackage?.pricePerClothes != null && state.selectedPackage.pricePerClothes > 0) {
+                formatRupiah(state.selectedPackage.pricePerClothes.toLong())
+            } else "-",
             onValueChange = {},
             placeholder = "-",
             keyboardType = KeyboardType.Number,
@@ -508,36 +541,25 @@ private fun OrderForm(
         )
     }
 
-    // 5. Opsi Tambahan (Pakaian Putih, Bayar Sekarang, Layanan Antar)
+    // 5. Opsi Tambahan (Bayar Sekarang)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OptionRow(
-            label = "Pakaian Putih",
-            description = "Pemisahan cucian khusus pakaian putih",
-            checked = state.isWhiteClothes,
-            onCheckedChange = onWhiteClothesToggle,
-        )
         OptionRow(
             label = "Bayar Sekarang",
             description = "Tandai pesanan lunas saat dibuat",
             checked = state.isBayarSekarang,
             onCheckedChange = onBayarSekarangToggle,
         )
-        OptionRow(
-            label = "Layanan antar",
-            description = "Tambahan biaya berdasarkan jarak",
-            checked = state.isDelivery,
-            onCheckedChange = onDeliveryToggle,
-        )
     }
 
     // 6. Metode Pembayaran
     SelectField(
         label = "Metode Pembayaran",
-        placeholder = "Pilih metode pembayaran",
-        selectedText = state.selectedPayment,
+        placeholder = if (state.isBayarSekarang) "Pilih metode pembayaran" else "Aktifkan Bayar Sekarang",
+        selectedText = if (state.isBayarSekarang) state.selectedPayment else null,
         options = state.paymentMethods,
         optionLabel = { it },
         onSelected = onPaymentSelected,
+        enabled = state.isBayarSekarang,
     )
 
     // 7. Ringkasan Total
@@ -546,7 +568,7 @@ private fun OrderForm(
         rateKg = state.rateKg,
         clothes = state.clothesAmountValue,
         rateClothes = state.rateClothes,
-        total = state.total,
+        total = if (isTest1k) 1000L else state.total,
     )
 }
 
@@ -791,6 +813,7 @@ private fun <T> SelectField(
     options: List<T>,
     optionLabel: (T) -> String,
     onSelected: (T) -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -803,9 +826,9 @@ private fun <T> SelectField(
             Box(
                 Modifier
                     .onSizeChanged { fieldWidthPx = it.width }
-                    .clickable(role = Role.DropdownList) { expanded = true },
+                    .clickable(enabled = enabled, role = Role.DropdownList) { expanded = true },
             ) {
-                FieldContainer(focused = expanded) {
+                FieldContainer(focused = expanded && enabled, enabled = enabled) {
                     ValueOrPlaceholder(selectedText, placeholder)
                     Icon(
                         imageVector = Icons.Outlined.KeyboardArrowDown,
@@ -846,18 +869,22 @@ private fun OptionRow(
     label: String,
     description: String? = null,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val boxShape = RoundedCornerShape(6.dp)
-    val boxColor = if (checked) AddOrderColors.Primary else AddOrderColors.Surface
-    val borderColor = if (checked) AddOrderColors.Primary else AddOrderColors.Border
+    val boxColor = if (!enabled) Color(0xFFE5E7EB) else if (checked) AddOrderColors.Primary else AddOrderColors.Surface
+    val borderColor = if (!enabled) Color(0xFFD1D5DB) else if (checked) AddOrderColors.Primary else AddOrderColors.Border
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Checkbox,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 onValueChange = onCheckedChange,
             ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

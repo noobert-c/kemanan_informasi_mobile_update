@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,20 +88,20 @@ fun ForgotPasswordscreen(
 
                 AppTextBlock(
                     header = "Lupa kata sandi?",
-                    body = "Masukkan email terdaftar Anda. Kami akan mengirimkan kode OTP untuk mengatur ulang kata sandi.",
+                    body = "Masukkan nomor handphone terdaftar Anda. Kami akan mengirimkan kode OTP via WhatsApp untuk mengatur ulang kata sandi.",
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
 
                 AppFormLayout {
                     AppTextField(
-                        label = "Email",
+                        label = "Nomor Handphone",
                         value = email,
-                        onValueChange = { email = it },
-                        placeholder = "nama@email.com",
-                        keyboardType = KeyboardType.Email,
+                        onValueChange = { email = it.filter { ch -> ch.isDigit() || ch == '+' } },
+                        placeholder = "081234567890",
+                        keyboardType = KeyboardType.Phone,
                         imeAction = ImeAction.Done,
-                        prefixIcon = Icons.Outlined.Email
+                        prefixIcon = Icons.Outlined.Phone
                     )
                 }
 

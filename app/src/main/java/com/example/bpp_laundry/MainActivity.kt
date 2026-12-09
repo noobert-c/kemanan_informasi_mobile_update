@@ -1,5 +1,12 @@
 package com.example.bpp_laundry
 
+import androidx.compose.runtime.LaunchedEffect
+import com.example.bpp_laundry.ui.preview.LoginScreen
+import com.example.bpp_laundry.ui.preview.RegisterScreen
+import com.example.bpp_laundry.onboarding.OnBoarding_1
+import com.example.bpp_laundry.onboarding.OnBoarding_2
+import com.example.bpp_laundry.onboarding.OnBoarding_3
+import kotlinx.coroutines.delay
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -42,15 +49,83 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    MainApp()
+                    MainAppEntry()
                 }
             }
         }
     }
 }
 
+private enum class AppEntryRoute {
+    SPLASH,
+    ONBOARDING_1,
+    ONBOARDING_2,
+    ONBOARDING_3,
+    LOGIN,
+    REGISTER,
+    FORGOT_PASSWORD,
+    MAIN
+}
+
 @Composable
-fun MainApp() {
+fun MainAppEntry() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember {
+        context.getSharedPreferences("bpp_laundry_app_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var route by remember { mutableStateOf(AppEntryRoute.SPLASH) }
+
+    when (route) {
+        AppEntryRoute.SPLASH -> {
+            LaunchedEffect(Unit) {
+                delay(1800)
+                val hasSeenOnboarding = prefs.getBoolean("has_seen_onboarding", false)
+                route = if (!hasSeenOnboarding) AppEntryRoute.ONBOARDING_1 else AppEntryRoute.MAIN
+            }
+            SplashScreen()
+        }
+        AppEntryRoute.ONBOARDING_1 -> {
+            OnBoarding_1(
+                onSkip = {
+                    prefs.edit().putBoolean("has_seen_onboarding", true).apply()
+                    route = AppEntryRoute.MAIN
+                },
+                onNext = { route = AppEntryRoute.ONBOARDING_2 }
+            )
+        }
+        AppEntryRoute.ONBOARDING_2 -> {
+            OnBoarding_2(
+                onSkip = {
+                    prefs.edit().putBoolean("has_seen_onboarding", true).apply()
+                    route = AppEntryRoute.MAIN
+                },
+                onNext = { route = AppEntryRoute.ONBOARDING_3 }
+            )
+        }
+        AppEntryRoute.ONBOARDING_3 -> {
+            OnBoarding_3(
+                onNext = {
+                    prefs.edit().putBoolean("has_seen_onboarding", true).apply()
+                    route = AppEntryRoute.MAIN
+                }
+            )
+        }
+        AppEntryRoute.LOGIN,
+        AppEntryRoute.REGISTER,
+        AppEntryRoute.FORGOT_PASSWORD,
+        AppEntryRoute.MAIN -> {
+            MainApp(
+                onLogout = {
+                    route = AppEntryRoute.MAIN
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun MainApp(onLogout: () -> Unit = {}) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var currentTab by remember { mutableStateOf(DashboardTab.Dashboard) }
     var selectedOrderId by remember { mutableStateOf<Int?>(null) }
     var selectedOrderCode by remember { mutableStateOf<String?>(null) }
@@ -61,11 +136,15 @@ fun MainApp() {
     var isShowingWhatsappSetting by remember { mutableStateOf(false) }
     var isShowingPaketHarga by remember { mutableStateOf(false) }
     var isShowingAbout by remember { mutableStateOf(false) }
+    var isShowingBusinessLocation by remember { mutableStateOf(false) }
     var isShowingAntarJemput by remember { mutableStateOf(false) }
+    var isScanningQr by remember { mutableStateOf(false) }
+    var orderPrefill by remember { mutableStateOf<com.example.bpp_laundry.order.OrderPrefill?>(null) }
 
     // Penanganan tombol Back perangkat
-    BackHandler(enabled = isShowingAntarJemput || isShowingWhatsappSetting || isShowingPaketHarga || isShowingAbout || selectedOrderId != null || selectedOrderCode != null || selectedCustomerId != null || isAddingOrder || isShowingSettings || currentTab != DashboardTab.Dashboard) {
+    BackHandler(enabled = isShowingBusinessLocation || isShowingAntarJemput || isShowingWhatsappSetting || isShowingPaketHarga || isShowingAbout || selectedOrderId != null || selectedOrderCode != null || selectedCustomerId != null || isAddingOrder || isShowingSettings || currentTab != DashboardTab.Dashboard) {
         when {
+            isShowingBusinessLocation -> isShowingBusinessLocation = false
             isShowingAntarJemput -> isShowingAntarJemput = false
             isShowingWhatsappSetting -> isShowingWhatsappSetting = false
             isShowingPaketHarga -> isShowingPaketHarga = false
@@ -96,30 +175,43 @@ fun MainApp() {
         AboutScreen(
             onBackClick = { isShowingAbout = false }
         )
+    } else if (isShowingBusinessLocation) {
+        BusinessLocationScreen(
+            onBackClick = { isShowingBusinessLocation = false }
+        )
     } else if (isShowingAntarJemput) {
         AntarJemputScreen(
             onBack = { isShowingAntarJemput = false },
             onSettingsClick = { isShowingSettings = true },
             onBukaPesanan = { tujuan, pesanan ->
-                // Navigasi ke pesanan menggunakan kode pesanan atau ID
-                val orderCode = pesanan.kode
-                val cleanId = orderCode.filter { it.isDigit() }.toIntOrNull()
-                if (cleanId != null) {
-                    selectedOrderId = cleanId
-                    selectedOrderCode = null
-                } else {
-                    selectedOrderCode = orderCode
-                    selectedOrderId = null
-                }
+                val parts = pesanan.paket.split("•", "-", limit = 2).map { it.trim() }
+                val pkgName = parts.firstOrNull().orEmpty()
+                val qtyPart = parts.getOrNull(1).orEmpty()
+                val isHelai = qtyPart.contains("helai", ignoreCase = true)
+                val numStr = qtyPart.filter { it.isDigit() || it == '.' }
+                orderPrefill = com.example.bpp_laundry.order.OrderPrefill(
+                    customerName = tujuan.namaPelanggan,
+                    packageName = pkgName,
+                    weightKg = if (!isHelai) numStr else "",
+                    clothesAmount = if (isHelai) numStr.substringBefore(".") else "",
+                    isWhiteClothes = isHelai,
+                    isDelivery = tujuan.jenis == JenisTugas.ANTAR
+                )
                 isShowingAntarJemput = false
+                isAddingOrder = true
             }
         )
     } else if (isShowingSettings) {
         SettingsScreen(
             onBackClick = { isShowingSettings = false },
+            onLocationClick = { isShowingBusinessLocation = true },
             onWhatsAppClick = { isShowingWhatsappSetting = true },
             onPackagesAndPricesClick = { isShowingPaketHarga = true },
             onAboutClick = { isShowingAbout = true },
+            onLogoutConfirmed = {
+                isShowingSettings = false
+                onLogout()
+            },
         )
     } else if (selectedOrderId != null || selectedOrderCode != null) {
         OrderDetailScreen(
@@ -152,8 +244,13 @@ fun MainApp() {
         )
     } else if (isAddingOrder) {
         AddOrderScreen(
-            onExit = { isAddingOrder = false },
+            prefill = orderPrefill,
+            onExit = {
+                orderPrefill = null
+                isAddingOrder = false
+            },
             onSaved = {
+                orderPrefill = null
                 isAddingOrder = false
                 currentTab = DashboardTab.Pesanan
             }
@@ -182,6 +279,9 @@ fun MainApp() {
                     onAddOrderClick = { isAddingOrder = true },
                     onNotificationClick = { isShowingSettings = true },
                     onShuttleClick = { isShowingAntarJemput = true },
+                    onScanQrClick = {
+                        isScanningQr = true
+                    },
                     onOrderDetailClick = { idStr ->
                         selectedOrderId = idStr.toIntOrNull()
                     }
@@ -210,5 +310,21 @@ fun MainApp() {
                 )
             }
         }
+    }
+
+    if (isScanningQr) {
+        InAppQrScannerDialog(
+            onDismiss = { isScanningQr = false },
+            onQrScanned = { raw ->
+                isScanningQr = false
+                if (raw.all { it.isDigit() }) {
+                    selectedOrderId = raw.toIntOrNull()
+                    selectedOrderCode = null
+                } else {
+                    selectedOrderCode = raw
+                    selectedOrderId = null
+                }
+            }
+        )
     }
 }

@@ -50,7 +50,7 @@ class ForgotPasswordViewModel(
     fun requestOtp(inputEmail: String) {
         val cleanEmail = inputEmail.trim()
         if (cleanEmail.isBlank()) {
-            _uiState.value = ForgotPasswordUiState.Error("Email wajib diisi")
+            _uiState.value = ForgotPasswordUiState.Error("Nomor handphone wajib diisi")
             return
         }
 

@@ -1,7 +1,5 @@
 package com.example.bpp_laundry
 
-
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,10 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -55,9 +51,10 @@ import androidx.compose.ui.window.DialogWindowProvider
 
 /* -------------------------------------------------------------------------- */
 /*  Design tokens (dari metadata Figma node 1:4193)                           */
+/*  Dibuat `internal` agar dipakai juga oleh BusinessLocationScreen.          */
 /* -------------------------------------------------------------------------- */
 
-private object SettingsColors {
+internal object SettingsColors {
     val Primary = Color(0xFF0F7B6C)
     val OnPrimary = Color.White
     val PrimaryTint = Color(0xFFD1F5EC)
@@ -90,10 +87,10 @@ data class SettingsUiState(
     val initials: String = "MA",
     val adminName: String = "Admin Laundry",
     val ownerLine: String = "Maya • Pemilik usaha",
-    val businessName: String = "LaundryFlow",
+    val businessName: String = "BPP Laundry",
 )
 
-private enum class MenuAction { WhatsApp, PackagesAndPrices, About, Checkpoint, Logout }
+private enum class MenuAction { Location, WhatsApp, PackagesAndPrices, About, Checkpoint, Logout }
 
 private data class MenuItemData(
     val action: MenuAction,
@@ -118,13 +115,6 @@ private val menuItems = listOf(
         MenuAction.About, "Tentang Aplikasi", "Informasi aplikasi dan versi terbaru",
         Icons.Outlined.Info,
     ),
-    MenuItemData(
-        MenuAction.Logout, "Keluar", "Keluar dari akun pada perangkat ini",
-        Icons.AutoMirrored.Outlined.Logout,
-        titleColor = SettingsColors.Danger,
-        iconTint = SettingsColors.Danger,
-        iconBackground = SettingsColors.DangerTint,
-    ),
 )
 
 /* -------------------------------------------------------------------------- */
@@ -135,6 +125,7 @@ private val menuItems = listOf(
 fun SettingsScreen(
     state: SettingsUiState = SettingsUiState(),
     onBackClick: () -> Unit = {},
+    onLocationClick: () -> Unit = {},          // -> BusinessLocationScreen
     onWhatsAppClick: () -> Unit = {},          // -> Pengaturan WhatsApp (1:2479, asumsi)
     onPackagesAndPricesClick: () -> Unit = {}, // -> Paket dan Harga (1:2325, asumsi)
     onAboutClick: () -> Unit = {},             // -> Tentang aplikasi (1:955, asumsi)
@@ -167,8 +158,6 @@ fun SettingsScreen(
             }
         },
         content = {
-            ProfileCard(state)
-
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = "PENGATURAN USAHA",
@@ -184,6 +173,7 @@ fun SettingsScreen(
                     items = menuItems,
                     onItemClick = { action ->
                         when (action) {
+                            MenuAction.Location -> onLocationClick()
                             MenuAction.WhatsApp -> onWhatsAppClick()
                             MenuAction.PackagesAndPrices -> onPackagesAndPricesClick()
                             MenuAction.About -> onAboutClick()
@@ -449,7 +439,7 @@ private fun LogoutConfirmationDialog(
                     ),
                 )
                 Text(
-                    text = "Anda yakin ingin keluar dari akun LaundryFlow? Anda perlu masuk kembali untuk mengelola laundry.",
+                    text = "Anda yakin ingin keluar dari akun BPP Laundry? Anda perlu masuk kembali untuk mengelola laundry.",
                     textAlign = TextAlign.Center,
                     style = TextStyle(
                         fontFamily = Inter,

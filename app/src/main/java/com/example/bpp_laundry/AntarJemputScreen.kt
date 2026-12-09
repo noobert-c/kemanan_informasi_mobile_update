@@ -8,8 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,6 +51,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import androidx.core.content.ContextCompat
 import com.example.bpp_laundry.ui.layout.AppMainLayout
 import com.example.bpp_laundry.ui.theme.AppColors
 
@@ -99,6 +111,8 @@ data class TujuanAntarJemput(
     val patokan: String,
     val deskripsi: String? = null,
     val pesanan: List<PesananItem> = emptyList(),
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 private val sampleTujuan = emptyList<TujuanAntarJemput>()
@@ -115,9 +129,86 @@ fun AntarJemputScreen(
     onBukaRute: (TujuanAntarJemput) -> Unit = {},
     onBukaPesanan: (TujuanAntarJemput, PesananItem) -> Unit = { _, _ -> },
 ) {
+    val context = LocalContext.current
     val deliveryRepo = remember { DeliveryRepository() }
     var loadedTujuan by remember { mutableStateOf<List<TujuanAntarJemput>>(emptyList()) }
     var isLoading by remember { mutableStateOf(tujuanList == null) }
+    var pendingRouteTujuan by remember { mutableStateOf<TujuanAntarJemput?>(null) }
+
+    // Helper fungsi untuk membuka navigasi rute Google Maps langsung aktif dari GPS device
+    val launchGoogleMapsRoute: (TujuanAntarJemput) -> Unit = { target ->
+        val destLat = target.latitude ?: -5.1415
+        val destLng = target.longitude ?: 119.4385
+
+        // Dapatkan lokasi GPS saat ini jika izin tersedia
+        var currentLat: Double? = null
+        var currentLng: Double? = null
+        try {
+            val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? LocationManager
+            val lastLoc = lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            if (lastLoc != null) {
+                currentLat = lastLoc.latitude
+                currentLng = lastLoc.longitude
+            }
+        } catch (_: SecurityException) {}
+
+        // Buat Intent navigasi Google Maps langsung aktif (turn-by-turn driving navigation)
+        // Format navigasi langsung: google.navigation:q=destLat,destLng&mode=d
+        // atau jika ada origin GPS: https://www.google.com/maps/dir/?api=1&origin=curLat,curLng&destination=destLat,destLng&travelmode=driving
+        val gmmNavUri = if (currentLat != null && currentLng != null) {
+            Uri.parse("https://www.google.com/maps/dir/?api=1&origin=$currentLat,$currentLng&destination=$destLat,$destLng&travelmode=driving&dir_action=navigate")
+        } else {
+            Uri.parse("google.navigation:q=$destLat,$destLng&mode=d")
+        }
+
+        val mapIntent = Intent(Intent.ACTION_VIEW, gmmNavUri).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+
+        try {
+            if (mapIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(mapIntent)
+            } else {
+                // Fallback jika app Google Maps tidak terpasang (buka browser/maps umum)
+                val fallbackUri = if (currentLat != null && currentLng != null) {
+                    Uri.parse("https://www.google.com/maps/dir/?api=1&origin=$currentLat,$currentLng&destination=$destLat,$destLng&travelmode=driving&dir_action=navigate")
+                } else {
+                    Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$destLat,$destLng&travelmode=driving&dir_action=navigate")
+                }
+                context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri))
+            }
+        } catch (e: Exception) {
+            // Intent universal
+            val universalUri = Uri.parse("geo:$destLat,$destLng?q=$destLat,$destLng(${Uri.encode(target.namaPelanggan)})")
+            context.startActivity(Intent(Intent.ACTION_VIEW, universalUri))
+        }
+    }
+
+    // Permission launcher untuk GPS sebelum buka rute
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        pendingRouteTujuan?.let { target ->
+            launchGoogleMapsRoute(target)
+            pendingRouteTujuan = null
+        }
+    }
+
+    val handleBukaRute: (TujuanAntarJemput) -> Unit = { target ->
+        onBukaRute(target)
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        if (hasFine || hasCoarse) {
+            launchGoogleMapsRoute(target)
+        } else {
+            pendingRouteTujuan = target
+            locationPermissionLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (tujuanList != null) {
@@ -127,9 +218,10 @@ fun AntarJemputScreen(
         }
 
         isLoading = true
+        val jemputList = mutableListOf<TujuanAntarJemput>()
         val result = deliveryRepo.getDeliveries()
         result.onSuccess { delivs ->
-            val mapped = delivs.mapIndexed { idx, d ->
+            delivs.forEachIndexed { idx, d ->
                 val items = d.orders.map { ord ->
                     val kodeStr = "ORD-${ord.id ?: d.id}"
                     val namaPaket = ord.packageName ?: "Paket #${ord.packageId ?: '-'}"
@@ -145,24 +237,102 @@ fun AntarJemputScreen(
                     "Alamat: $alamatStr"
                 }
 
-                TujuanAntarJemput(
-                    id = (idx + 1).toString(),
-                    namaPelanggan = d.customerName ?: "Pelanggan #${d.customerId ?: d.id}",
-                    jenis = JenisTugas.JEMPUT,
-                    jarak = "Siap dijemput",
-                    patokan = patokanStr,
-                    deskripsi = d.description?.ifBlank { null },
-                    pesanan = items
+                jemputList.add(
+                    TujuanAntarJemput(
+                        id = "J-${idx + 1}",
+                        namaPelanggan = d.customerName ?: "Pelanggan #${d.customerId ?: d.id}",
+                        jenis = JenisTugas.JEMPUT,
+                        jarak = "Siap dijemput",
+                        patokan = patokanStr,
+                        deskripsi = d.description?.ifBlank { null },
+                        pesanan = items,
+                        latitude = d.latitude?.toDoubleOrNull(),
+                        longitude = d.longitude?.toDoubleOrNull(),
+                    )
                 )
             }
-            loadedTujuan = mapped
-            isLoading = false
-        }.onFailure {
-            isLoading = false
         }
+
+        val antarList = mutableListOf<TujuanAntarJemput>()
+        try {
+            val orderRepo = com.example.bpp_laundry.data.repository.OrderRepository()
+            val orders = orderRepo.getOrders().getOrNull().orEmpty()
+            val checkpoints = orderRepo.getOrderCheckpoints().getOrNull().orEmpty()
+            val orderItems = orderRepo.getOrderItems().getOrNull().orEmpty()
+
+            val latestCpByOrder = checkpoints.groupBy { it.orderId }.mapValues { (_, list) -> list.lastOrNull() }
+            val itemsByOrder = orderItems.groupBy { it.orderId }
+
+            val readyAntarOrders = orders.filter { o ->
+                val cp = latestCpByOrder[o.id]
+                val isSiapDiambil = cp?.checkpointId == 4 ||
+                    (cp?.checkpointName?.contains("Siap Diambil", ignoreCase = true) == true)
+                o.isDeliveryNeeded && isSiapDiambil
+            }
+
+            readyAntarOrders.forEachIndexed { idx, o ->
+                val custId = o.customerId ?: 0
+                val userId = 3
+                val addrRow = try {
+                    if (custId > 0) {
+                        com.example.bpp_laundry.data.remote.RetrofitClient.instance
+                            .getCustomerAddresses(userId, custId)
+                            .body()?.data?.firstOrNull()
+                    } else null
+                } catch (_: Exception) { null }
+
+                val addrStr = addrRow?.get("address")?.toString() ?: "Alamat tidak tersedia"
+                val lat = (addrRow?.get("latitude") as? Number)?.toDouble()
+                    ?: addrRow?.get("latitude")?.toString()?.toDoubleOrNull()
+                val lng = (addrRow?.get("longitude") as? Number)?.toDouble()
+                    ?: addrRow?.get("longitude")?.toString()?.toDoubleOrNull()
+
+                val patokanStr = if (addrStr.contains("(Patokan:", ignoreCase = true)) {
+                    "Patokan: " + addrStr.substringAfter("(Patokan:").substringBefore(")").trim()
+                } else {
+                    "Alamat: $addrStr"
+                }
+
+                val pesItems = itemsByOrder[o.id].orEmpty().map { it ->
+                    val pkgName = it.packageName ?: "Laundry"
+                    val qtyStr = if ((it.clothesAmount ?: 0) > 0 && (it.weightKg ?: 0.0) <= 0.0) {
+                        "${it.clothesAmount} helai"
+                    } else {
+                        "${it.weightKg ?: 0.0} kg"
+                    }
+                    PesananItem(
+                        kode = o.orderCode ?: "ORD-${o.id}",
+                        paket = "$pkgName • $qtyStr"
+                    )
+                }
+
+                antarList.add(
+                    TujuanAntarJemput(
+                        id = "A-${idx + 1}",
+                        namaPelanggan = o.customerName ?: "Pelanggan",
+                        jenis = JenisTugas.ANTAR,
+                        jarak = "Siap diantar",
+                        patokan = patokanStr,
+                        pesanan = pesItems,
+                        latitude = lat,
+                        longitude = lng
+                    )
+                )
+            }
+        } catch (_: Exception) {
+        }
+
+        loadedTujuan = jemputList + antarList
+        isLoading = false
     }
 
-    val tujuan = tujuanList ?: loadedTujuan
+    val shuttlePrefs = remember {
+        context.getSharedPreferences("bpp_laundry_shuttle_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var dismissedIds by remember {
+        mutableStateOf(shuttlePrefs.getStringSet("dismissed_ids", emptySet())?.toSet() ?: emptySet())
+    }
+    val tujuan = (tujuanList ?: loadedTujuan).filterNot { it.id in dismissedIds }
 
     var filter by rememberSaveable { mutableStateOf(FilterTugas.SEMUA) }
     var expandedId by rememberSaveable(tujuan) { mutableStateOf(tujuan.firstOrNull()?.id) }
@@ -183,9 +353,6 @@ fun AntarJemputScreen(
             )
         },
         content = {
-            // Titik Saat ini
-            TitikSaatIni(jumlahTujuan = tujuan.size)
-
             // Filter baris
             FilterRow(
                 selected = filter,
@@ -229,8 +396,13 @@ fun AntarJemputScreen(
                             tujuan = item,
                             expanded = expandedId == item.id,
                             onToggle = { expandedId = if (expandedId == item.id) null else item.id },
-                            onBukaRute = { onBukaRute(item) },
+                            onBukaRute = { handleBukaRute(item) },
                             onBukaPesanan = { pesanan -> onBukaPesanan(item, pesanan) },
+                            onTandaiSelesai = {
+                                val updated = dismissedIds + item.id
+                                dismissedIds = updated
+                                shuttlePrefs.edit().putStringSet("dismissed_ids", updated).apply()
+                            },
                         )
                     }
                 }
@@ -397,6 +569,7 @@ private fun TujuanCard(
     onToggle: () -> Unit,
     onBukaRute: () -> Unit,
     onBukaPesanan: (PesananItem) -> Unit,
+    onTandaiSelesai: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -453,24 +626,40 @@ private fun TujuanCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Tombol Buka Rute (fill width) tepat di atas patokan
+                // Tombol Buka Rute & Tandai Selesai berdampingan
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .background(LF.Brand, RoundedCornerShape(10.dp))
-                        .clickable(onClick = onBukaRute),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        Icons.Outlined.LocationOn,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Buka Rute", style = inter(13, FontWeight.SemiBold, color = Color.White))
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .background(LF.Brand, RoundedCornerShape(10.dp))
+                            .clickable(onClick = onBukaRute),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.LocationOn,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Buka Rute", style = inter(13, FontWeight.SemiBold, color = Color.White))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .background(Color(0xFFDCFCE7), RoundedCornerShape(10.dp))
+                            .clickable(onClick = onTandaiSelesai),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Tandai Selesai", style = inter(13, FontWeight.SemiBold, color = Color(0xFF15803D)))
+                    }
                 }
 
                 // Kotak patokan

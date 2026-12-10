@@ -24,7 +24,7 @@ class OrderRepository(
         clothesAmount: Int?,
         paymentStatus: String = "unpaid",
         needsDelivery: Boolean = false,
-        createdBy: Int = 3,
+        createdBy: Int = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId(),
         initialCheckpointId: Int = 2
     ): Result<OrderResponse> = withContext(Dispatchers.IO) {
         try {
@@ -113,7 +113,11 @@ class OrderRepository(
         }
     }
 
-    suspend fun addOrderCheckpoint(orderId: Int, checkpointId: Int, userId: Int = 3): Result<com.example.bpp_laundry.data.model.OrderCheckpointResponse> = withContext(Dispatchers.IO) {
+    suspend fun addOrderCheckpoint(
+        orderId: Int,
+        checkpointId: Int,
+        userId: Int = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
+    ): Result<com.example.bpp_laundry.data.model.OrderCheckpointResponse> = withContext(Dispatchers.IO) {
         try {
             val request = CreateOrderCheckpointRequest(
                 orderId = orderId,

@@ -4,5 +4,8 @@ import com.google.gson.annotations.SerializedName
 
 data class UpdateOtpStatusRequest(
     @SerializedName("used")
-    val used: Boolean
+    val used: Boolean,
+
+    @SerializedName("code")
+    val code: String? = null
 )

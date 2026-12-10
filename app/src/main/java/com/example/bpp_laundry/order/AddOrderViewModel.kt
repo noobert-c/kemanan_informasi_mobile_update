@@ -80,7 +80,7 @@ class AddOrderViewModel(
     private val packageRepository: PackageRepository = PackageRepository(),
     private val customerRepository: CustomerRepository = CustomerRepository(),
     private val orderRepository: OrderRepository = OrderRepository(),
-    val currentUserId: Int = 3
+    val currentUserId: Int = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddOrderUiState())

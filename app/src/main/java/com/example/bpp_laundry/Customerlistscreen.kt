@@ -130,7 +130,7 @@ data class CustomerListUiState(
 @Composable
 fun CustomerListScreen(
     state: CustomerListUiState = CustomerListUiState(),
-    currentUserId: Int = 3,
+    currentUserId: Int = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId(),
     onQueryChange: (String) -> Unit = {},
     onSortSelected: (CustomerSort) -> Unit = {},
     onCustomerClick: (customerId: String) -> Unit = {},

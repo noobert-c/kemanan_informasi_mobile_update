@@ -12,7 +12,9 @@ import kotlinx.coroutines.withContext
 class CustomerRepository(
     private val apiService: ApiService = RetrofitClient.instance
 ) {
-    suspend fun getCustomers(userId: Int = 1): Result<List<CustomerResponse>> = withContext(Dispatchers.IO) {
+    suspend fun getCustomers(
+        userId: Int = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
+    ): Result<List<CustomerResponse>> = withContext(Dispatchers.IO) {
         try {
             val response = apiService.getCustomers(userId = userId)
             if (response.isSuccessful && response.body() != null) {
@@ -36,7 +38,7 @@ class CustomerRepository(
         name: String,
         phone: String?,
         googleId: String? = null,
-        userId: Int = 1
+        userId: Int = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
     ): Result<CustomerResponse> = withContext(Dispatchers.IO) {
         try {
             val request = CreateCustomerRequest(

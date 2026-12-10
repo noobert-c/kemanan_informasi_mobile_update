@@ -112,7 +112,7 @@ data class CustomerDetailUiState(
 fun CustomerDetailScreen(
     customerId: String? = null,
     customerName: String? = null,
-    currentUserId: Int = 3,
+    currentUserId: Int = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId(),
     state: CustomerDetailUiState = CustomerDetailUiState(),
     showExitDialog: Boolean = false,
     onBack: () -> Unit = {},

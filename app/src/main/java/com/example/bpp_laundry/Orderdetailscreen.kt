@@ -328,7 +328,7 @@ fun OrderDetailScreen(
                     repository.addOrderCheckpoint(
                         orderId = targetOrderId,
                         checkpointId = 5,
-                        userId = 3
+                        userId = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
                     )
                     currentCheckpointId = 5
                     currentPaymentStatus = PaymentStatus.Lunas
@@ -590,7 +590,7 @@ fun OrderDetailScreen(
                                             repository.addOrderCheckpoint(
                                                 orderId = targetOrderId,
                                                 checkpointId = step.id,
-                                                userId = 3,
+                                                userId = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId(),
                                             )
                                             currentCheckpointId = step.id
                                             showChangeStatusDialog = false
@@ -835,7 +835,7 @@ fun OrderDetailScreen(
                             repository.addOrderCheckpoint(
                                 orderId = targetOrderId,
                                 checkpointId = 5,
-                                userId = 3,
+                                userId = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId(),
                             )
                             currentCheckpointId = 5
                             currentPaymentStatus = PaymentStatus.Lunas

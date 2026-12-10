@@ -104,6 +104,10 @@ private data class MenuItemData(
 
 private val menuItems = listOf(
     MenuItemData(
+        MenuAction.Location, "Lokasi Usaha", "Atur alamat dan titik koordinat laundry",
+        Icons.Outlined.Place,
+    ),
+    MenuItemData(
         MenuAction.WhatsApp, "Pengaturan WhatsApp", "Atur pesan otomatis untuk pelanggan",
         Icons.Outlined.ChatBubbleOutline,
     ),
@@ -114,6 +118,15 @@ private val menuItems = listOf(
     MenuItemData(
         MenuAction.About, "Tentang Aplikasi", "Informasi aplikasi dan versi terbaru",
         Icons.Outlined.Info,
+    ),
+    MenuItemData(
+        action = MenuAction.Logout,
+        title = "Keluar dari Akun",
+        subtitle = "Hapus sesi token dan kembali ke halaman login",
+        icon = Icons.AutoMirrored.Outlined.Logout,
+        titleColor = SettingsColors.Danger,
+        iconTint = SettingsColors.Danger,
+        iconBackground = SettingsColors.DangerTint,
     ),
 )
 

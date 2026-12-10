@@ -286,12 +286,21 @@ fun AppNavigation() {
         }
 
         composable(Screen.Settings) {
+            val authViewModel: com.example.bpp_laundry.auth.AuthViewModel = viewModel()
             SettingsScreen(
                 onBackClick = { navController.popBackStack() },
                 onLocationClick = { navController.navigate(Screen.BusinessLocation) },
                 onWhatsAppClick = { navController.navigate(Screen.WhatsAppSettings) },
                 onPackagesAndPricesClick = { navController.navigate(Screen.PackagesAndPrices) },
-                onAboutClick = { navController.navigate(Screen.About) }
+                onAboutClick = { navController.navigate(Screen.About) },
+                onLogoutConfirmed = {
+                    authViewModel.logout {
+                        navController.navigate(Screen.Login) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
             )
         }
 

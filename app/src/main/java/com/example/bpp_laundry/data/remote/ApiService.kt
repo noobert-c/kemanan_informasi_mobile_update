@@ -55,6 +55,9 @@ interface ApiService {
         @Body request: LoginRequest
     ): Response<LoginResponse>
 
+    @POST("keamanan_informasi/database/app-login/logout.php")
+    suspend fun logout(): Response<BaseResponse<Unit>>
+
     @Headers("Content-Type: application/json")
     @POST("keamanan_informasi/database/app-login/users.php")
     suspend fun register(
@@ -62,7 +65,9 @@ interface ApiService {
     ): Response<RegisterResponse>
 
     @GET("keamanan_informasi/database/app-login/users.php")
-    suspend fun getAllUsers(): Response<UserListResponse>
+    suspend fun getAllUsers(
+        @Query("lookup") lookup: String? = null
+    ): Response<UserListResponse>
 
     @Headers("Content-Type: application/json")
     @PUT("keamanan_informasi/database/app-login/users.php")

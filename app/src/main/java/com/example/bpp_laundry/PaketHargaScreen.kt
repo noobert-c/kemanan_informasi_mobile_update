@@ -436,9 +436,10 @@ private fun PackageListScreen(
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
+        val currentUserId = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
         val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
-                com.example.bpp_laundry.data.remote.RetrofitClient.instance.getDeliveryFees(userId = 3)
+                com.example.bpp_laundry.data.remote.RetrofitClient.instance.getDeliveryFees(userId = currentUserId)
             }
         }
         result.onSuccess { res ->
@@ -463,6 +464,7 @@ private fun PackageListScreen(
                 val formattedFee = String.format(Locale.US, "%.2f", numFee)
                 val currentFeeId = feeId
 
+                val currentUserId = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
                 val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching {
                         if (currentFeeId != null) {
@@ -470,14 +472,14 @@ private fun PackageListScreen(
                                 id = currentFeeId,
                                 request = com.example.bpp_laundry.data.model.UpdateDeliveryFeeRequest(
                                     id = currentFeeId,
-                                    userId = 3,
+                                    userId = currentUserId,
                                     fee = formattedFee
                                 )
                             )
                         } else {
                             api.createDeliveryFee(
                                 request = com.example.bpp_laundry.data.model.CreateDeliveryFeeRequest(
-                                    userId = 3,
+                                    userId = currentUserId,
                                     fee = formattedFee
                                 )
                             )

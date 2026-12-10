@@ -13,5 +13,11 @@ data class UpdateUserRequest(
     val phone: String? = null,
 
     @SerializedName("password")
-    val password: String
+    val password: String,
+
+    @SerializedName("otp_id")
+    val otpId: Int? = null,
+
+    @SerializedName("otp_code")
+    val otpCode: String? = null
 )

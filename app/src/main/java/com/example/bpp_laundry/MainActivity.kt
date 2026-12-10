@@ -1,12 +1,5 @@
 package com.example.bpp_laundry
 
-import androidx.compose.runtime.LaunchedEffect
-import com.example.bpp_laundry.ui.preview.LoginScreen
-import com.example.bpp_laundry.ui.preview.RegisterScreen
-import com.example.bpp_laundry.onboarding.OnBoarding_1
-import com.example.bpp_laundry.onboarding.OnBoarding_2
-import com.example.bpp_laundry.onboarding.OnBoarding_3
-import kotlinx.coroutines.delay
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -16,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,14 +18,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.bpp_laundry.auth.AuthViewModel
+import com.example.bpp_laundry.auth.ForgotPasswordViewModel
 import com.example.bpp_laundry.dashboard.DashboardTab
-import com.example.bpp_laundry.WhatsAppSettingsScreen
+import com.example.bpp_laundry.onboarding.OnBoarding_1
+import com.example.bpp_laundry.onboarding.OnBoarding_2
+import com.example.bpp_laundry.onboarding.OnBoarding_3
+import com.example.bpp_laundry.security.KeystoreTokenManager
+import com.example.bpp_laundry.ui.preview.LoginScreen
+import com.example.bpp_laundry.ui.preview.RegisterScreen
 import com.example.laundryflow.PaketHargaScreen
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        KeystoreTokenManager.init(applicationContext)
 
         enableEdgeToEdge()
 
@@ -64,6 +70,10 @@ private enum class AppEntryRoute {
     LOGIN,
     REGISTER,
     FORGOT_PASSWORD,
+    OTP_VERIFICATION,
+    OTP_SUCCESS,
+    NEW_PASSWORD,
+    NEW_PASSWORD_SUCCESS,
     MAIN
 }
 
@@ -73,14 +83,29 @@ fun MainAppEntry() {
     val prefs = remember {
         context.getSharedPreferences("bpp_laundry_app_prefs", android.content.Context.MODE_PRIVATE)
     }
+    val authViewModel: AuthViewModel = viewModel()
+    val forgotPasswordViewModel: ForgotPasswordViewModel = viewModel()
+    val isAuthenticated by KeystoreTokenManager.isAuthenticated.collectAsState()
+
     var route by remember { mutableStateOf(AppEntryRoute.SPLASH) }
+
+    // Jika sesi token dicabut atau ditolak server (401), otomatis kembali ke halaman LOGIN
+    LaunchedEffect(isAuthenticated, route) {
+        if (!isAuthenticated && route == AppEntryRoute.MAIN) {
+            route = AppEntryRoute.LOGIN
+        }
+    }
 
     when (route) {
         AppEntryRoute.SPLASH -> {
             LaunchedEffect(Unit) {
-                delay(1800)
+                delay(1500)
                 val hasSeenOnboarding = prefs.getBoolean("has_seen_onboarding", false)
-                route = if (!hasSeenOnboarding) AppEntryRoute.ONBOARDING_1 else AppEntryRoute.MAIN
+                route = when {
+                    !hasSeenOnboarding -> AppEntryRoute.ONBOARDING_1
+                    isAuthenticated -> AppEntryRoute.MAIN
+                    else -> AppEntryRoute.LOGIN
+                }
             }
             SplashScreen()
         }
@@ -88,7 +113,7 @@ fun MainAppEntry() {
             OnBoarding_1(
                 onSkip = {
                     prefs.edit().putBoolean("has_seen_onboarding", true).apply()
-                    route = AppEntryRoute.MAIN
+                    route = if (isAuthenticated) AppEntryRoute.MAIN else AppEntryRoute.LOGIN
                 },
                 onNext = { route = AppEntryRoute.ONBOARDING_2 }
             )
@@ -97,7 +122,7 @@ fun MainAppEntry() {
             OnBoarding_2(
                 onSkip = {
                     prefs.edit().putBoolean("has_seen_onboarding", true).apply()
-                    route = AppEntryRoute.MAIN
+                    route = if (isAuthenticated) AppEntryRoute.MAIN else AppEntryRoute.LOGIN
                 },
                 onNext = { route = AppEntryRoute.ONBOARDING_3 }
             )
@@ -106,17 +131,87 @@ fun MainAppEntry() {
             OnBoarding_3(
                 onNext = {
                     prefs.edit().putBoolean("has_seen_onboarding", true).apply()
-                    route = AppEntryRoute.MAIN
+                    route = if (isAuthenticated) AppEntryRoute.MAIN else AppEntryRoute.LOGIN
                 }
             )
         }
-        AppEntryRoute.LOGIN,
-        AppEntryRoute.REGISTER,
-        AppEntryRoute.FORGOT_PASSWORD,
+        AppEntryRoute.LOGIN -> {
+            LoginScreen(
+                onLanjutkan = {
+                    route = AppEntryRoute.MAIN
+                },
+                onDaftar = {
+                    route = AppEntryRoute.REGISTER
+                },
+                onLupaSandi = {
+                    forgotPasswordViewModel.clearAll()
+                    route = AppEntryRoute.FORGOT_PASSWORD
+                },
+                viewModel = authViewModel
+            )
+        }
+        AppEntryRoute.REGISTER -> {
+            BackHandler { route = AppEntryRoute.LOGIN }
+            RegisterScreen(
+                onDaftar = { route = AppEntryRoute.LOGIN },
+                onMasuk = { route = AppEntryRoute.LOGIN },
+                viewModel = authViewModel
+            )
+        }
+        AppEntryRoute.FORGOT_PASSWORD -> {
+            BackHandler { route = AppEntryRoute.LOGIN }
+            ForgotPasswordscreen(
+                onPrevious = { route = AppEntryRoute.LOGIN },
+                onKirimTautan = { route = AppEntryRoute.OTP_VERIFICATION },
+                onBackToLogin = { route = AppEntryRoute.LOGIN },
+                viewModel = forgotPasswordViewModel
+            )
+        }
+        AppEntryRoute.OTP_VERIFICATION -> {
+            BackHandler { route = AppEntryRoute.FORGOT_PASSWORD }
+            OtpVerificationScreen(
+                onBackClick = { route = AppEntryRoute.FORGOT_PASSWORD },
+                onVerifyClick = { route = AppEntryRoute.OTP_SUCCESS },
+                onBackToLoginClick = { route = AppEntryRoute.LOGIN },
+                viewModel = forgotPasswordViewModel
+            )
+        }
+        AppEntryRoute.OTP_SUCCESS -> {
+            BackHandler { route = AppEntryRoute.OTP_VERIFICATION }
+            OtpSuccessScreen(
+                onBackClick = { route = AppEntryRoute.OTP_VERIFICATION },
+                onContinueClick = { route = AppEntryRoute.NEW_PASSWORD },
+                onBackToLoginClick = { route = AppEntryRoute.LOGIN }
+            )
+        }
+        AppEntryRoute.NEW_PASSWORD -> {
+            BackHandler { route = AppEntryRoute.OTP_SUCCESS }
+            NewPasswordScreen(
+                onBackClick = { route = AppEntryRoute.OTP_SUCCESS },
+                onSaveClick = { route = AppEntryRoute.NEW_PASSWORD_SUCCESS },
+                onBackToLoginClick = { route = AppEntryRoute.LOGIN },
+                viewModel = forgotPasswordViewModel
+            )
+        }
+        AppEntryRoute.NEW_PASSWORD_SUCCESS -> {
+            BackHandler { route = AppEntryRoute.LOGIN }
+            PasswordSuccessScreen(
+                onContinueClick = {
+                    forgotPasswordViewModel.clearAll()
+                    route = AppEntryRoute.LOGIN
+                },
+                onBackToLoginClick = {
+                    forgotPasswordViewModel.clearAll()
+                    route = AppEntryRoute.LOGIN
+                }
+            )
+        }
         AppEntryRoute.MAIN -> {
             MainApp(
                 onLogout = {
-                    route = AppEntryRoute.MAIN
+                    authViewModel.logout {
+                        route = AppEntryRoute.LOGIN
+                    }
                 }
             )
         }
@@ -125,7 +220,7 @@ fun MainAppEntry() {
 
 @Composable
 fun MainApp(onLogout: () -> Unit = {}) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val currentUserId = KeystoreTokenManager.getCurrentUserId()
     var currentTab by remember { mutableStateOf(DashboardTab.Dashboard) }
     var selectedOrderId by remember { mutableStateOf<Int?>(null) }
     var selectedOrderCode by remember { mutableStateOf<String?>(null) }
@@ -202,7 +297,19 @@ fun MainApp(onLogout: () -> Unit = {}) {
             }
         )
     } else if (isShowingSettings) {
+        val adminName = KeystoreTokenManager.getCurrentUserName()
+        val initials = adminName.split(" ")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercase() }
+            .ifBlank { "KI" }
         SettingsScreen(
+            state = SettingsUiState(
+                initials = initials,
+                adminName = adminName,
+                ownerLine = "$adminName • Pemilik usaha",
+                businessName = "Keamanan Informasi"
+            ),
             onBackClick = { isShowingSettings = false },
             onLocationClick = { isShowingBusinessLocation = true },
             onWhatsAppClick = { isShowingWhatsappSetting = true },
@@ -227,6 +334,7 @@ fun MainApp(onLogout: () -> Unit = {}) {
         CustomerDetailScreen(
             customerId = selectedCustomerId,
             customerName = selectedCustomerName,
+            currentUserId = currentUserId,
             onBack = {
                 selectedCustomerId = null
                 selectedCustomerName = null
@@ -259,6 +367,7 @@ fun MainApp(onLogout: () -> Unit = {}) {
         when (currentTab) {
             DashboardTab.Dashboard -> {
                 DashboardScreen(
+                    currentUserId = currentUserId,
                     onTabSelected = { tab -> currentTab = tab },
                     onAddOrderClick = { isAddingOrder = true },
                     onNotificationClick = { isShowingSettings = true },
@@ -275,6 +384,7 @@ fun MainApp(onLogout: () -> Unit = {}) {
             }
             DashboardTab.Pesanan -> {
                 OrderListScreen(
+                    currentUserId = currentUserId,
                     onTabSelected = { tab -> currentTab = tab },
                     onAddOrderClick = { isAddingOrder = true },
                     onNotificationClick = { isShowingSettings = true },
@@ -289,6 +399,7 @@ fun MainApp(onLogout: () -> Unit = {}) {
             }
             DashboardTab.Pelanggan -> {
                 CustomerListScreen(
+                    currentUserId = currentUserId,
                     onTabSelected = { tab -> currentTab = tab },
                     onAddOrderClick = { isAddingOrder = true },
                     onNotificationClick = { isShowingSettings = true },

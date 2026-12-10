@@ -6,6 +6,12 @@ data class LoginResponse(
     @SerializedName("message")
     val message: String? = null,
 
+    @SerializedName("token")
+    val token: String? = null,
+
+    @SerializedName("expires_in")
+    val expiresIn: Int? = null,
+
     @SerializedName("data")
     val data: UserData? = null
 )

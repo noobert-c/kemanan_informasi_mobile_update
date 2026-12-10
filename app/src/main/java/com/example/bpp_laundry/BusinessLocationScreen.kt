@@ -258,9 +258,10 @@ fun BusinessLocationScreen(
 
     // Otomatis muat lokasi bisnis dari database saat halaman dibuka
     LaunchedEffect(Unit) {
+        val currentUserId = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                com.example.bpp_laundry.data.remote.RetrofitClient.instance.getBusinessAddress(userId = 3)
+                com.example.bpp_laundry.data.remote.RetrofitClient.instance.getBusinessAddress(userId = currentUserId)
             }
         }
         result.onSuccess { res ->
@@ -364,6 +365,7 @@ fun BusinessLocationScreen(
             val lonStr = String.format(Locale.US, "%.8f", value.longitude)
             val currentId = dbAddressId
 
+            val currentUserId = com.example.bpp_laundry.security.KeystoreTokenManager.getCurrentUserId()
             val saveResult = withContext(Dispatchers.IO) {
                 runCatching {
                     if (currentId != null) {
@@ -371,7 +373,7 @@ fun BusinessLocationScreen(
                             id = currentId,
                             request = com.example.bpp_laundry.data.model.UpdateBusinessAddressRequest(
                                 id = currentId,
-                                userId = 3,
+                                userId = currentUserId,
                                 address = value.address,
                                 latitude = latStr,
                                 longitude = lonStr
@@ -380,7 +382,7 @@ fun BusinessLocationScreen(
                     } else {
                         api.createBusinessAddress(
                             request = com.example.bpp_laundry.data.model.CreateBusinessAddressRequest(
-                                userId = 3,
+                                userId = currentUserId,
                                 address = value.address,
                                 latitude = latStr,
                                 longitude = lonStr

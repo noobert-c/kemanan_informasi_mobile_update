@@ -140,7 +140,12 @@ class ForgotPasswordViewModel(
 
         viewModelScope.launch {
             _uiState.value = ForgotPasswordUiState.Loading
-            val updateResult = repository.updateOtpStatus(otpId = id, userId = user.id, used = true)
+            val updateResult = repository.updateOtpStatus(
+                otpId = id,
+                userId = user.id,
+                used = true,
+                code = cleanOtp
+            )
             updateResult.onSuccess {
                 _uiState.value = ForgotPasswordUiState.OtpVerified("Kode OTP berhasil diverifikasi")
             }.onFailure { error ->
@@ -170,7 +175,9 @@ class ForgotPasswordViewModel(
                 fullName = user.fullName ?: "User",
                 email = user.email ?: email,
                 phone = user.phone,
-                newPassword = newPassword
+                newPassword = newPassword,
+                otpId = otpId,
+                otpCode = generatedOtpCode
             )
             updateResult.onSuccess {
                 _uiState.value = ForgotPasswordUiState.PasswordResetSuccess("Kata sandi berhasil diperbarui")

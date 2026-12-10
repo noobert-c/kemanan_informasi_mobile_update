@@ -92,4 +92,12 @@ class AuthViewModel(
     fun resetRegisterState() {
         _registerState.value = RegisterUiState.Idle
     }
+
+    fun logout(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.logout()
+            resetState()
+            onComplete()
+        }
+    }
 }

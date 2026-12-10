@@ -1,5 +1,6 @@
 package com.example.bpp_laundry.data.remote
 
+import com.example.bpp_laundry.security.KeystoreTokenManager
 import com.example.bpp_laundry.security.SecurityAuditLogger
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -17,14 +18,26 @@ object RetrofitClient {
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .addInterceptor { chain ->
-                val request = chain.request()
+                val original = chain.request()
+                val token = KeystoreTokenManager.getToken()
+                val reqBuilder = original.newBuilder()
+                if (!token.isNullOrBlank()) {
+                    reqBuilder.header("Authorization", "Bearer $token")
+                }
+                val request = reqBuilder.build()
                 val response = chain.proceed(request)
+
                 if (response.code == 401 || response.code == 403) {
+                    val path = request.url.encodedPath
                     SecurityAuditLogger.logAccessDenied(
-                        endpoint = request.url.encodedPath,
+                        endpoint = path,
                         httpCode = response.code,
                         reason = response.message.ifBlank { "Unauthorized/Forbidden" }
                     )
+                    // Jika token sesi ditolak/kedaluwarsa pada endpoint terproteksi, paksa hapus sesi lokal
+                    if (response.code == 401 && !path.endsWith("auth-user.php") && !token.isNullOrBlank()) {
+                        KeystoreTokenManager.clearSession()
+                    }
                 }
                 response
             }

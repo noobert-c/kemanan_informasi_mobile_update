@@ -87,6 +87,7 @@ fun WhatsAppSettingsScreen(
     var deviceStatus by rememberSaveable { mutableStateOf("disconnect") }
 
     var token by rememberSaveable { mutableStateOf("") }
+    var savedTokenMasked by rememberSaveable { mutableStateOf("") }
     var tokenVisible by rememberSaveable { mutableStateOf(false) }
 
     var destinationNumber by rememberSaveable { mutableStateOf("") }
@@ -109,7 +110,13 @@ fun WhatsAppSettingsScreen(
             if (response.isSuccessful && response.body()?.success == true) {
                 val data = response.body()?.data
                 if (data != null) {
-                    token = data.token ?: ""
+                    val fetchedToken = data.token ?: ""
+                    if (fetchedToken.contains("*")) {
+                        savedTokenMasked = fetchedToken
+                        token = ""
+                    } else {
+                        token = fetchedToken
+                    }
                     businessNumber = data.businessNumber ?: ""
                     businessName = data.businessName ?: ""
                     deviceStatus = data.deviceStatus ?: "disconnect"
@@ -279,14 +286,21 @@ fun WhatsAppSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                text = "Masukkan API token Fonnte",
+                                text = if (savedTokenMasked.isNotBlank()) {
+                                    "Tersimpan ($savedTokenMasked) - isi untuk ganti"
+                                } else {
+                                    "Masukkan API token Fonnte"
+                                },
                                 fontSize = 12.sp,
                                 color = AppColors.TextSecondary
                             )
                         },
                         singleLine = true,
                         visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            autoCorrectEnabled = false
+                        ),
                         trailingIcon = {
                             IconButton(onClick = { tokenVisible = !tokenVisible }) {
                                 Icon(
@@ -542,7 +556,7 @@ fun WhatsAppSettingsScreen(
                             Toast.makeText(context, "Isi nomor tujuan terlebih dahulu untuk simulasi", Toast.LENGTH_SHORT).show()
                             return@OutlinedButton
                         }
-                        if (token.isBlank()) {
+                        if (token.isBlank() && savedTokenMasked.isBlank()) {
                             Toast.makeText(context, "Token WhatsApp belum diisi", Toast.LENGTH_SHORT).show()
                             return@OutlinedButton
                         }

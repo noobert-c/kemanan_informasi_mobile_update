@@ -32,6 +32,7 @@ class AuthRepository(
                 } catch (e: Exception) {
                     "Gagal login (${response.code()})"
                 }
+                com.example.bpp_laundry.security.SecurityAuditLogger.logLoginFailed(email, "HTTP ${response.code()}: $errorMsg")
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {

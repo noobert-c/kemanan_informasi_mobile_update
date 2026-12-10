@@ -57,8 +57,8 @@ android {
 }
 
 dependencies {
-    // Compose BOM: menyelaraskan versi library Compose
-    implementation(platform("androidx.compose:compose-bom:2025.01.00"))
+    // Compose BOM terbaru: menyelaraskan seluruh versi library Compose
+    implementation(platform(libs.androidx.compose.bom))
 
     // Android dependencies
     implementation(libs.androidx.activity.ktx)
@@ -70,7 +70,7 @@ dependencies {
     implementation(libs.material)
 
     // Jetpack Compose (versi diatur oleh Compose BOM)
-    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation(libs.androidx.activity.compose)
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -88,19 +88,20 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
-    implementation("androidx.navigation:navigation-compose:2.9.6")
+
+    // Networking, Navigation, Lifecycle, Coroutines, CameraX, Maps & Scanner (versi terbaru)
+    implementation(libs.androidx.navigation.compose)
     implementation(libs.retrofit)
     implementation(libs.retrofit.gson)
+    implementation(libs.okhttp)
     implementation(libs.datastore.preferences)
     implementation(libs.lifecycle.viewmodel.compose)
-
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
-    implementation("androidx.camera:camera-camera2:1.4.1")
-    implementation("androidx.camera:camera-lifecycle:1.4.1")
-    implementation("androidx.camera:camera-view:1.4.1")
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.osmdroid.android)
+    implementation(libs.play.services.code.scanner)
+    implementation(libs.mlkit.barcode.scanning)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 }

@@ -104,10 +104,6 @@ private data class MenuItemData(
 
 private val menuItems = listOf(
     MenuItemData(
-        MenuAction.Location, "Lokasi Usaha", "Atur alamat dan titik koordinat laundry",
-        Icons.Outlined.Place,
-    ),
-    MenuItemData(
         MenuAction.WhatsApp, "Pengaturan WhatsApp", "Atur pesan otomatis untuk pelanggan",
         Icons.Outlined.ChatBubbleOutline,
     ),

@@ -113,22 +113,27 @@ private val MakassarBoundingBox = org.osmdroid.util.BoundingBox(-5.0400, 119.550
 private const val AppUserAgent = "BPPLaundry/1.0 (akuntmbl922@gmail.com)"
 
 /**
- * API key MapTiler (sama dengan yang dipakai di proyek testing_map).
- * Disarankan: batasi key di dashboard MapTiler (Allowed HTTP origins / package),
- * dan pindahkan ke local.properties + BuildConfig agar tidak ikut ke Git.
+ * API key MapTiler dibaca dari local.properties melalui BuildConfig agar tidak tersimpan di kode atau repositori.
  */
-private const val MapTilerKey = "ZEfmTXfrmfcp2Mf1d8ry"
+private val MapTilerKey: String = BuildConfig.MAPTILER_API_KEY
 
-/** Tile MapTiler "streets-v2" (data OpenStreetMap), cara pasang sama seperti di MainActivity. */
+/** Tile MapTiler "streets-v2" (fallback ke OSM Mapnik jika key belum diisi). */
 private val MapTilerSource = object : OnlineTileSourceBase(
     "MapTiler", 0, 20, 256, ".png",
     arrayOf("https://api.maptiler.com/maps/streets-v2/"),
 ) {
     override fun getTileURLString(pMapTileIndex: Long): String =
-        baseUrl +
-                MapTileIndex.getZoom(pMapTileIndex) + "/" +
-                MapTileIndex.getX(pMapTileIndex) + "/" +
-                MapTileIndex.getY(pMapTileIndex) + ".png?key=" + MapTilerKey
+        if (MapTilerKey.isNotBlank()) {
+            baseUrl +
+                    MapTileIndex.getZoom(pMapTileIndex) + "/" +
+                    MapTileIndex.getX(pMapTileIndex) + "/" +
+                    MapTileIndex.getY(pMapTileIndex) + ".png?key=" + MapTilerKey
+        } else {
+            "https://tile.openstreetmap.org/" +
+                    MapTileIndex.getZoom(pMapTileIndex) + "/" +
+                    MapTileIndex.getX(pMapTileIndex) + "/" +
+                    MapTileIndex.getY(pMapTileIndex) + ".png"
+        }
 }
 
 @Composable

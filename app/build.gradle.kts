@@ -1,7 +1,19 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps = Properties().apply {
+    val propFile = rootProject.file("local.properties")
+    if (propFile.exists()) {
+        propFile.inputStream().use { load(it) }
+    }
+}
+val mapTilerApiKey: String = localProps.getProperty("MAPTILER_API_KEY")
+    ?: System.getenv("MAPTILER_API_KEY")
+    ?: ""
 
 android {
     namespace = "com.example.bpp_laundry"
@@ -10,6 +22,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     defaultConfig {
         applicationId = "com.example.bpp_laundry"
@@ -17,6 +30,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+
+        buildConfigField("String", "MAPTILER_API_KEY", "\"$mapTilerApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

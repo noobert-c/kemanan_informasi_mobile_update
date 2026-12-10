@@ -54,12 +54,6 @@ import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import android.Manifest
-import android.content.pm.PackageManager
-import android.location.LocationManager
-import androidx.core.content.ContextCompat
 import com.example.bpp_laundry.ui.layout.AppMainLayout
 import com.example.bpp_laundry.ui.theme.AppColors
 
@@ -133,34 +127,14 @@ fun AntarJemputScreen(
     val deliveryRepo = remember { DeliveryRepository() }
     var loadedTujuan by remember { mutableStateOf<List<TujuanAntarJemput>>(emptyList()) }
     var isLoading by remember { mutableStateOf(tujuanList == null) }
-    var pendingRouteTujuan by remember { mutableStateOf<TujuanAntarJemput?>(null) }
 
-    // Helper fungsi untuk membuka navigasi rute Google Maps langsung aktif dari GPS device
+    // Helper fungsi untuk membuka navigasi rute Google Maps
     val launchGoogleMapsRoute: (TujuanAntarJemput) -> Unit = { target ->
         val destLat = target.latitude ?: -5.1415
         val destLng = target.longitude ?: 119.4385
 
-        // Dapatkan lokasi GPS saat ini jika izin tersedia
-        var currentLat: Double? = null
-        var currentLng: Double? = null
-        try {
-            val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? LocationManager
-            val lastLoc = lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            if (lastLoc != null) {
-                currentLat = lastLoc.latitude
-                currentLng = lastLoc.longitude
-            }
-        } catch (_: SecurityException) {}
-
-        // Buat Intent navigasi Google Maps langsung aktif (turn-by-turn driving navigation)
-        // Format navigasi langsung: google.navigation:q=destLat,destLng&mode=d
-        // atau jika ada origin GPS: https://www.google.com/maps/dir/?api=1&origin=curLat,curLng&destination=destLat,destLng&travelmode=driving
-        val gmmNavUri = if (currentLat != null && currentLng != null) {
-            Uri.parse("https://www.google.com/maps/dir/?api=1&origin=$currentLat,$currentLng&destination=$destLat,$destLng&travelmode=driving&dir_action=navigate")
-        } else {
-            Uri.parse("google.navigation:q=$destLat,$destLng&mode=d")
-        }
+        // Navigasi ke aplikasi peta eksternal tanpa meminta izin GPS langsung di aplikasi ini (prinsip izin minimal)
+        val gmmNavUri = Uri.parse("google.navigation:q=$destLat,$destLng&mode=d")
 
         val mapIntent = Intent(Intent.ACTION_VIEW, gmmNavUri).apply {
             setPackage("com.google.android.apps.maps")
@@ -170,44 +144,18 @@ fun AntarJemputScreen(
             if (mapIntent.resolveActivity(context.packageManager) != null) {
                 context.startActivity(mapIntent)
             } else {
-                // Fallback jika app Google Maps tidak terpasang (buka browser/maps umum)
-                val fallbackUri = if (currentLat != null && currentLng != null) {
-                    Uri.parse("https://www.google.com/maps/dir/?api=1&origin=$currentLat,$currentLng&destination=$destLat,$destLng&travelmode=driving&dir_action=navigate")
-                } else {
-                    Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$destLat,$destLng&travelmode=driving&dir_action=navigate")
-                }
+                val fallbackUri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$destLat,$destLng&travelmode=driving&dir_action=navigate")
                 context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri))
             }
         } catch (e: Exception) {
-            // Intent universal
             val universalUri = Uri.parse("geo:$destLat,$destLng?q=$destLat,$destLng(${Uri.encode(target.namaPelanggan)})")
             context.startActivity(Intent(Intent.ACTION_VIEW, universalUri))
         }
     }
 
-    // Permission launcher untuk GPS sebelum buka rute
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ ->
-        pendingRouteTujuan?.let { target ->
-            launchGoogleMapsRoute(target)
-            pendingRouteTujuan = null
-        }
-    }
-
     val handleBukaRute: (TujuanAntarJemput) -> Unit = { target ->
         onBukaRute(target)
-        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-        if (hasFine || hasCoarse) {
-            launchGoogleMapsRoute(target)
-        } else {
-            pendingRouteTujuan = target
-            locationPermissionLauncher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            )
-        }
+        launchGoogleMapsRoute(target)
     }
 
     LaunchedEffect(Unit) {

@@ -56,6 +56,19 @@ android {
     }
 }
 
+tasks.register<Exec>("syncLocalHttpsIp") {
+    val scriptFile = rootProject.file("../update_local_ip.ps1")
+    onlyIf {
+        System.getProperty("os.name").lowercase().contains("win") && scriptFile.exists()
+    }
+    commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptFile.absolutePath)
+    isIgnoreExitValue = true
+}
+
+tasks.named("preBuild") {
+    dependsOn("syncLocalHttpsIp")
+}
+
 dependencies {
     // Compose BOM terbaru: menyelaraskan seluruh versi library Compose
     implementation(platform(libs.androidx.compose.bom))
